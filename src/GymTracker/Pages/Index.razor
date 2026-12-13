@@ -1,0 +1,10 @@
+@page "/"
+@layout MainLayout
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo("/record", replace: true);
+    }
+}
