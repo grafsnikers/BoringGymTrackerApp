@@ -147,6 +147,66 @@ main {
     border-bottom: none;
 }
 
+/* ---- Экран записи ---- */
+
+.save-status {
+    font-size: 0.85rem;
+    margin-bottom: 0.75rem;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.save-status.saving {
+    color: var(--accent);
+}
+
+.save-status.saved {
+    color: var(--ok);
+}
+
+.save-status.error {
+    color: var(--danger);
+}
+
+.save-status .btn-retry {
+    background-color: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 0.15rem 0.7rem;
+    font-size: 0.8rem;
+}
+
+.exercise-name {
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+}
+
+.set-inputs {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.set-inputs .form-control {
+    flex: 1;
+    min-width: 0;
+}
+
+.set-inputs .btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.input-error {
+    color: var(--danger);
+    font-size: 0.85rem;
+    margin-bottom: 0.75rem;
+}
+
 .text-muted {
     color: var(--text-muted) !important;
 }

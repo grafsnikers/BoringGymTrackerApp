@@ -1,9 +1,257 @@
 @page "/record"
+@implements IAsyncDisposable
+@inject GitHubClient Github
 
 <PageTitle>Запись тренировки</PageTitle>
 
 <h1 class="page-title">Запись тренировки</h1>
 
-<div class="card-dark">
-    <div class="text-muted">Черновик каркаса. Полноценная запись — следующий тикет карты (03-workout-record).</div>
-</div>
+@if (_autosaver is not null && _autosaver.State != SaveState.Idle)
+{
+    <div class="save-status @StatusClass">
+        @switch (_autosaver.State)
+        {
+            case SaveState.Pending:
+                <text>⏳ Ожидает сохранения…</text>
+                break;
+            case SaveState.Saving:
+                <text>💾 Сохраняется…</text>
+                break;
+            case SaveState.Saved:
+                <text>✅ Сохранено в @_autosaver.LastSavedAt?.ToString("HH:mm")</text>
+                break;
+            case SaveState.Error:
+                <text>⛔ Не сохранено: @_autosaver.Error</text>
+                <button class="btn-retry" @onclick="RetryAsync" disabled="@_retryBusy">
+                    @(_retryBusy ? "Повторяю…" : "Повторить")
+                </button>
+                break;
+        }
+    </div>
+}
+
+@if (_loadWarning is not null)
+{
+    <div class="card-dark">
+        <span style="color: var(--text-muted);">⚠️ @_loadWarning</span>
+        @if (_notConfigured)
+        {
+            <div class="mt-2"><a class="btn btn-primary" href="/settings">Открыть «Настройки»</a></div>
+        }
+    </div>
+}
+
+@if (_loading)
+{
+    <div class="card-dark text-muted">Загружаю тренировки…</div>
+}
+else
+{
+    <div class="card-dark text-muted">
+        📅 @_workout.Date.ToString("D") — сегодня, дата подставляется автоматически
+    </div>
+
+    @foreach (var exercise in _workout.Exercises)
+    {
+        <div class="card-dark">
+            <div class="exercise-name">💪 @exercise.Name</div>
+
+            @if (exercise.Sets.Count == 0)
+            {
+                <div class="text-muted" style="font-size: .85rem;">Подходов пока нет.</div>
+            }
+            @foreach (var set in exercise.Sets)
+            {
+                <div class="set-row">
+                    <span>@FormatWeight(set.Weight) кг × @set.Reps повторов</span>
+                </div>
+            }
+
+            <div class="set-inputs">
+                <input type="text" inputmode="decimal" class="form-control" @bind="_weight"
+                       placeholder="Вес, кг" />
+                <input type="text" inputmode="numeric" class="form-control" @bind="_reps"
+                       placeholder="Повторы" />
+                <button class="btn btn-primary" @onclick="@(() => AddSet(exercise))">+ Подход</button>
+            </div>
+        </div>
+    }
+
+    <div class="card-dark">
+        <label class="form-label">Новое упражнение</label>
+        <input class="form-control" @bind="_exerciseName" placeholder="Например: жим лежа"
+               @onkeydown="OnExerciseNameKeydown" />
+        <button class="btn btn-primary btn-lg-block mt-2" @onclick="AddExercise">
+            + Добавить упражнение
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_inputError))
+    {
+        <div class="input-error">@_inputError</div>
+    }
+}
+
+@code {
+    private readonly Workout _workout = new() { Date = DateTime.Today };
+
+    private WorkoutAutosaver _autosaver = null!;
+    private bool _loading = true;
+    private string? _loadWarning;
+    private bool _notConfigured;
+    private bool _retryBusy;
+
+    private string _exerciseName = string.Empty;
+    private string _weight = string.Empty;
+    private string _reps = string.Empty;
+    private string? _inputError;
+
+    protected override void OnInitialized()
+    {
+        _autosaver = new WorkoutAutosaver(Github.SaveWorkoutAsync);
+        _autosaver.StateChanged += StateHasChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Продолжаем сегодняшнюю тренировку, если она уже есть в репозитории
+        // (перезаход в тот же день не должен затирать записанные подходы)
+        try
+        {
+            var workouts = await Github.ListWorkoutsAsync();
+            var today = workouts.FirstOrDefault(w => w.Date.Date == DateTime.Today);
+            if (today is not null)
+            {
+                _workout.Date = today.Date;
+                _workout.Exercises.Clear();
+                foreach (var exercise in today.Exercises)
+                {
+                    _workout.Exercises.Add(new Exercise
+                    {
+                        Name = exercise.Name,
+                        Sets = exercise.Sets
+                            .Select(s => new WorkoutSet { Weight = s.Weight, Reps = s.Reps })
+                            .ToList(),
+                    });
+                }
+            }
+        }
+        catch (GithubNotConfiguredException)
+        {
+            // без токена можно писать локально: автосейв упадёт в «ошибку», ввод не сломается
+            _notConfigured = true;
+            _loadWarning = "GitHub не настроен — подходы сохраняются только в этом браузере " +
+                           "до первого успешного сохранения. Укажите токен и репозиторий в настройках.";
+        }
+        catch (GithubApiException ex)
+        {
+            _loadWarning = $"Не удалось загрузить список тренировок: {ex.Message}";
+        }
+        catch (GithubNetworkException ex)
+        {
+            _loadWarning = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string StatusClass => _autosaver.State switch
+    {
+        SaveState.Saving or SaveState.Pending => "saving",
+        SaveState.Saved => "saved",
+        SaveState.Error => "error",
+        _ => string.Empty,
+    };
+
+    private void AddExercise()
+    {
+        _inputError = null;
+        var name = _exerciseName.Trim();
+        if (name.Length == 0)
+        {
+            _inputError = "Введите название упражнения.";
+            return;
+        }
+
+        _workout.Exercises.Add(new Exercise { Name = name });
+        _exerciseName = string.Empty;
+        _autosaver.NotifyChanged(_workout);
+    }
+
+    private void AddSet(Exercise exercise)
+    {
+        _inputError = null;
+
+        if (!TryParseWeight(_weight, out var weight))
+        {
+            _inputError = "Введите вес: число ≥ 0 (допускается запятая или точка как разделитель).";
+            return;
+        }
+
+        if (!TryParseReps(_reps, out var reps) || reps < 1)
+        {
+            _inputError = "Введите число повторений ≥ 1.";
+            return;
+        }
+
+        exercise.Sets.Add(new WorkoutSet { Weight = weight, Reps = reps });
+        _weight = string.Empty;
+        _reps = string.Empty;
+        _autosaver.NotifyChanged(_workout);
+    }
+
+    private async Task RetryAsync()
+    {
+        _retryBusy = true;
+        try
+        {
+            await _autosaver.SaveNowAsync();
+        }
+        finally
+        {
+            _retryBusy = false;
+        }
+    }
+
+    private void OnExerciseNameKeydown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            AddExercise();
+        }
+    }
+
+    private static bool TryParseWeight(string text, out decimal weight)
+    {
+        weight = 0;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var trimmed = text.Trim();
+        // «60,5» и «60.5» — обе формы принимаем (мобильная раскладка)
+        return (decimal.TryParse(trimmed, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.CurrentCulture, out weight)
+                || decimal.TryParse(trimmed, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out weight))
+            && weight >= 0;
+    }
+
+    private static bool TryParseReps(string text, out int reps) =>
+        int.TryParse(text.Trim(), System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out reps);
+
+    private static string FormatWeight(decimal weight) =>
+        weight == decimal.Truncate(weight)
+            ? ((long)weight).ToString(System.Globalization.CultureInfo.CurrentCulture)
+            : weight.ToString(System.Globalization.CultureInfo.CurrentCulture);
+
+    public async ValueTask DisposeAsync()
+    {
+        _autosaver.StateChanged -= StateHasChanged;
+        await _autosaver.DisposeAsync(); // flush: несохранённые подходы уходят на GitHub
+    }
+}
