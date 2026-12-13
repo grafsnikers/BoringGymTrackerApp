@@ -11,6 +11,7 @@ builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.
 
 // Хранилище токена/настроек репо (localStorage) и единый клиент GitHub API
 builder.Services.AddScoped<TokenStore>();
+builder.Services.AddScoped<ThemeStore>();
 builder.Services.AddScoped(sp => new GitHubClient(
     new HttpClient { BaseAddress = new Uri("https://api.github.com/") },
     sp.GetRequiredService<TokenStore>()));

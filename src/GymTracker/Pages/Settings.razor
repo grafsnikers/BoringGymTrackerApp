@@ -1,11 +1,27 @@
 @page "/settings"
 @inject TokenStore Tokens
+@inject ThemeStore Themes
 @inject GitHubClient Github
 @inject HttpClient Http
 
 <PageTitle>Настройки</PageTitle>
 
 <h1 class="page-title">Настройки</h1>
+
+<div class="card-dark">
+    <div class="mb-2">Тема оформления</div>
+    <div class="theme-toggle" role="group" aria-label="Тема оформления">
+        <button type="button" class="theme-option @(_isLight ? string.Empty : "active")"
+                @onclick="() => SwitchThemeAsync(ThemeStore.Dark)">
+            🌙 Тёмная
+        </button>
+        <button type="button" class="theme-option @(_isLight ? "active" : string.Empty)"
+                @onclick="() => SwitchThemeAsync(ThemeStore.Light)">
+            ☀️ Светлая
+        </button>
+    </div>
+    <div class="form-text text-muted">Выбор сохраняется в localStorage браузера.</div>
+</div>
 
 @if (_loaded && _tokenSaved)
 {
@@ -65,11 +81,14 @@
     private string _owner = string.Empty;
     private string _repo = string.Empty;
     private string _branch = Services.TokenStore.DefaultBranch;
+    private bool _isLight;
     private string? _error;
     private string? _success;
 
     protected override async Task OnInitializedAsync()
     {
+        _isLight = await Themes.GetAsync() == ThemeStore.Light;
+
         var credentials = await Tokens.LoadAsync();
         _tokenSaved = !string.IsNullOrWhiteSpace(credentials.Token);
         _owner = credentials.Owner;
@@ -103,6 +122,12 @@
         {
             // нет конфига (или сети нет) — оставляем поля пустыми
         }
+    }
+
+    private async Task SwitchThemeAsync(string theme)
+    {
+        await Themes.SetAsync(theme);
+        _isLight = theme == ThemeStore.Light;
     }
 
     private async Task SaveAndValidateAsync()

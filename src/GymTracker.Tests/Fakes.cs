@@ -45,6 +45,9 @@ public sealed class FakeJsRuntime : IJSRuntime
 {
     public Dictionary<string, string> Storage { get; } = new();
 
+    /// <summary>Тема, переданная в gymtracker.applyTheme (null — если не вызывалось).</summary>
+    public string? AppliedTheme { get; private set; }
+
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
     {
         try
@@ -86,6 +89,10 @@ public sealed class FakeJsRuntime : IJSRuntime
 
             case "localStorage.removeItem":
                 Storage.Remove(key);
+                return default!;
+
+            case "gymtracker.applyTheme":
+                AppliedTheme = Convert.ToString(args?[0]);
                 return default!;
 
             default:

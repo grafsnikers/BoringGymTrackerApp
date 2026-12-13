@@ -1,4 +1,4 @@
-/* GymTracker — mobile-first POC, тёмная тема */
+/* GymTracker — mobile-first POC; тёмная тема (по умолчанию) и светлая (data-theme="light" на <html>) */
 
 :root {
     --bg: #101418;
@@ -12,6 +12,20 @@
     --ok: #3fa66a;
     --border: #2d3742;
     --tabbar-h: 56px;
+}
+
+/* Светлая тема: переопределяем те же переменные (селектор специфичнее :root) */
+html[data-theme="light"] {
+    --bg: #f5f7fa;
+    --surface: #ffffff;
+    --surface-2: #e9edf1;
+    --text: #1c232b;
+    --text-muted: #5b6773;
+    --accent: #3572dd;
+    --accent-contrast: #ffffff;
+    --danger: #c93c37;
+    --ok: #2e8b57;
+    --border: #d4dbe2;
 }
 
 html, body {
@@ -234,6 +248,30 @@ main {
     margin-bottom: 0.75rem;
     font-size: 0.95rem;
     cursor: pointer;
+}
+
+/* ---- Переключатель темы (экран Настройки) ---- */
+
+.theme-toggle {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.theme-option {
+    flex: 1;
+    padding: 0.6rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background-color: var(--surface-2);
+    color: var(--text);
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+.theme-option.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
 }
 
 /* ---- Buttons ---- */
