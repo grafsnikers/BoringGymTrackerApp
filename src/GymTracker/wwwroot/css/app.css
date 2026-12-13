@@ -47,7 +47,9 @@ a {
     color: var(--accent);
 }
 
-.btn-primary {
+/* .btn.btn-primary — специфичнее, чем ".card-dark a": кнопка внутри карточки
+   не должна наследовать цвет текста карточки (в светлой теме — чёрный) */
+.btn.btn-primary {
     color: var(--accent-contrast);
     background-color: var(--accent);
     border-color: var(--accent);
