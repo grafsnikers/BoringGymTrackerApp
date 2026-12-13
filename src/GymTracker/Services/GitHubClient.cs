@@ -1,0 +1,422 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using GymTracker.Models;
+
+namespace GymTracker.Services;
+
+/// <summary>
+/// Единый клиент GitHub API для GymTracker (Contents API поверх REST).
+/// Токен и настройки репозитория берутся из <see cref="TokenStore"/> перед
+/// каждым запросом; весь HTTP — через внедренный HttpClient
+/// (BaseAddress = https://api.github.com/), что позволяет подменять
+/// HttpMessageHandler в юнит-тестах.
+/// </summary>
+public sealed class GitHubClient
+{
+    private const string DataDirectory = "data";
+
+    /// <summary>Повторов PUT при конфликте sha достаточно одного (однопользовательский сценарий).</summary>
+    private const int MaxConflictRetries = 1;
+
+    /// <summary>Кэш списка тренировок в памяти: чтобы список упражнений/история не долбили API на каждый тап.</summary>
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(10);
+
+    private readonly HttpClient _http;
+    private readonly TokenStore _tokens;
+
+    private IReadOnlyList<Workout>? _cache;
+    private DateTimeOffset _cacheExpiresUtc;
+
+    public GitHubClient(HttpClient http, TokenStore tokens)
+    {
+        _http = http;
+        _tokens = tokens;
+    }
+
+    /// <summary>Проверить сохраненный токен: GET /user. Возвращает логин пользователя.</summary>
+    public Task<string> ValidateTokenAsync() => ValidateTokenCoreAsync(null);
+
+    /// <summary>Проверить конкретный токен (вводится в форме Настроек до сохранения). GET /user.</summary>
+    public Task<string> ValidateTokenAsync(string token) => ValidateTokenCoreAsync(token);
+
+    private async Task<string> ValidateTokenCoreAsync(string? tokenOverride)
+    {
+        var token = tokenOverride ?? await _tokens.GetTokenAsync();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new GithubNotConfiguredException(
+                "Токен GitHub не задан. Введите fine-grained PAT на экране «Настройки».");
+        }
+
+        using var request = CreateRequest(HttpMethod.Get, "user", token);
+        using var response = await SendAsync(request);
+        await EnsureSuccessAsync(response);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.TryGetProperty("login", out var login)
+            ? login.GetString() ?? string.Empty
+            : string.Empty;
+    }
+
+    /// <summary>
+    /// Все тренировки из каталога data/ (от новых к старым). Файлы *.json читаются
+    /// целиком; результат кэшируется в памяти на короткое время (CacheTtl).
+    /// </summary>
+    public async Task<IReadOnlyList<Workout>> ListWorkoutsAsync()
+    {
+        if (_cache is not null && DateTimeOffset.UtcNow < _cacheExpiresUtc)
+        {
+            return _cache;
+        }
+
+        var config = await LoadConfigAsync();
+        var entries = await ListDirectoryAsync(config, DataDirectory);
+
+        var workouts = new List<Workout>();
+        foreach (var entry in entries)
+        {
+            if (!entry.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var workout = await GetFileContentAsync(config, entry.Path);
+            if (workout is not null)
+            {
+                workouts.Add(workout);
+            }
+        }
+
+        workouts.Sort((a, b) => b.Date.CompareTo(a.Date));
+
+        _cache = workouts;
+        _cacheExpiresUtc = DateTimeOffset.UtcNow.Add(CacheTtl);
+        return _cache;
+    }
+
+    /// <summary>Прочитать одну тренировку по пути в репозитории (data/&lt;file&gt;.json).</summary>
+    public async Task<Workout?> GetWorkoutAsync(string path)
+    {
+        var config = await LoadConfigAsync();
+        return await GetFileContentAsync(config, path);
+    }
+
+    /// <summary>
+    /// Сохранить тренировку: PUT contents data/&lt;date&gt;-&lt;slug&gt;.json
+    /// (message "workout: &lt;date&gt;" + base64(JSON) + branch; sha при обновлении).
+    /// При 409/устаревшем sha — один повтор: GET (новый sha) + PUT.
+    /// </summary>
+    public async Task SaveWorkoutAsync(Workout workout)
+    {
+        var config = await LoadConfigAsync();
+        var firstExerciseName = workout.Exercises.Count > 0
+            ? workout.Exercises[0].Name
+            : null;
+        var path = WorkoutFileName.BuildPath(workout.Date, firstExerciseName);
+        var message = $"workout: {workout.Date:yyyy-MM-dd}";
+
+        var json = WorkoutJson.Serialize(workout);
+        var contentBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+
+        for (var attempt = 0; ; attempt++)
+        {
+            var sha = await TryGetShaAsync(config, path);
+            using var response = await SendAsync(
+                CreatePutRequest(config, path, message, contentBase64, sha));
+
+            if (response.StatusCode == HttpStatusCode.Conflict && attempt < MaxConflictRetries)
+            {
+                // устаревший sha — перечитать файл (GET) и повторить PUT в следующей итерации
+                continue;
+            }
+
+            await EnsureSuccessAsync(response);
+            _cache = null; // инвалидируем кэш списка после записи
+            return;
+        }
+    }
+
+    private async Task<GitHubConfig> LoadConfigAsync()
+    {
+        var credentials = await _tokens.LoadAsync();
+
+        if (string.IsNullOrWhiteSpace(credentials.Token))
+        {
+            throw new GithubNotConfiguredException(
+                "Токен GitHub не задан. Введите fine-grained PAT на экране «Настройки».");
+        }
+
+        if (string.IsNullOrWhiteSpace(credentials.Owner) || string.IsNullOrWhiteSpace(credentials.Repo))
+        {
+            throw new GithubNotConfiguredException(
+                "Репозиторий не задан. Укажите owner и название репозитория на экране «Настройки».");
+        }
+
+        // owner/repo подставляются в URL: пробелы и управляющие символы сделали бы
+        // запрос невалидным (сырой Uri/FormatException) — просим исправить настройки
+        if (!IsSafeRepoSegment(credentials.Owner) || !IsSafeRepoSegment(credentials.Repo))
+        {
+            throw new GithubNotConfiguredException(
+                "Некорректные owner или репозиторий в настройках: допустимы только буквы, цифры, " +
+                "дефис, точка и нижнее подчёркивание. Проверьте значения на экране «Настройки».");
+        }
+
+        return new GitHubConfig(credentials.Token, credentials.Owner, credentials.Repo, credentials.Branch);
+    }
+
+    private static bool IsSafeRepoSegment(string value) =>
+        value.All(ch => ch is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'
+            or '-' or '.' or '_');
+
+    private async Task<List<ContentEntry>> ListDirectoryAsync(GitHubConfig config, string directory)
+    {
+        var url = $"{config.RepoUrl}/contents/{directory}?ref={Uri.EscapeDataString(config.Branch)}";
+        using var request = CreateRequest(HttpMethod.Get, url, config.Token);
+        using var response = await SendAsync(request);
+
+        // репозиторий только что создан — каталога data/ еще нет: это не ошибка,
+        // тренировок просто нет (первый PUT создаст файл и каталог)
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return new List<ContentEntry>();
+        }
+
+        await EnsureSuccessAsync(response);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new GithubApiException(
+                $"Неожиданный ответ GitHub: каталог {directory} не является списком файлов.",
+                (int)response.StatusCode);
+        }
+
+        var entries = new List<ContentEntry>();
+        foreach (var element in document.RootElement.EnumerateArray())
+        {
+            var name = element.TryGetProperty("name", out var nameElement)
+                ? nameElement.GetString() ?? string.Empty
+                : string.Empty;
+            var path = element.TryGetProperty("path", out var pathElement)
+                ? pathElement.GetString() ?? name
+                : name;
+            entries.Add(new ContentEntry(name, path));
+        }
+
+        return entries;
+    }
+
+    private async Task<Workout?> GetFileContentAsync(GitHubConfig config, string path)
+    {
+        using var request = CreateRequest(HttpMethod.Get, ContentsUrl(config, path), config.Token);
+        using var response = await SendAsync(request);
+        await EnsureSuccessAsync(response);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var content = document.RootElement.TryGetProperty("content", out var contentElement)
+            ? contentElement.GetString()
+            : null;
+
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            throw new GithubApiException($"Файл тренировки {path} пуст или не читается.", 200);
+        }
+
+        // Contents API отдает base64; .NET игнорирует пробельные символы при декодировании
+        var bytes = Convert.FromBase64String(content);
+        var json = Encoding.UTF8.GetString(bytes);
+        var workout = WorkoutJson.Deserialize(json);
+
+        if (workout is null)
+        {
+            throw new GithubApiException($"Файл тренировки {path} поврежден: не удалось разобрать JSON.", 200);
+        }
+
+        return workout;
+    }
+
+    /// <summary>Текущий sha файла (null — файла нет, будет создан).</summary>
+    private async Task<string?> TryGetShaAsync(GitHubConfig config, string path)
+    {
+        using var request = CreateRequest(HttpMethod.Get, ContentsUrl(config, path), config.Token);
+        using var response = await SendAsync(request);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null; // файла еще нет — PUT без sha создаст его
+        }
+
+        await EnsureSuccessAsync(response);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.TryGetProperty("sha", out var shaElement)
+            ? shaElement.GetString()
+            : null;
+    }
+
+    private HttpRequestMessage CreatePutRequest(
+        GitHubConfig config, string path, string message, string contentBase64, string? sha)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["message"] = message,
+            ["content"] = contentBase64,
+            ["branch"] = config.Branch,
+        };
+
+        if (!string.IsNullOrEmpty(sha))
+        {
+            payload["sha"] = sha;
+        }
+
+        var request = CreateRequest(HttpMethod.Put, ContentsUrl(config, path), config.Token);
+        request.Content = new StringContent(
+            JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        return request;
+    }
+
+    private HttpRequestMessage CreateRequest(HttpMethod method, string relativeUrl, string token)
+    {
+        var request = new HttpRequestMessage(method, relativeUrl);
+        request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        return request;
+    }
+
+    private static string ContentsUrl(GitHubConfig config, string path) =>
+        $"{config.RepoUrl}/contents/{path}";
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+    {
+        try
+        {
+            return await _http.SendAsync(request);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new GithubNetworkException(
+                $"Нет связи с GitHub: {ex.Message}. Проверьте интернет-соединение.", ex);
+        }
+    }
+
+    private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        var status = (int)response.StatusCode;
+        var apiMessage = await TryReadApiMessageAsync(response);
+
+        switch (response.StatusCode)
+        {
+            case HttpStatusCode.Unauthorized:
+                throw new GithubAuthException(
+                    "GitHub отклонил токен: PAT невалидный или отозван. Проверьте токен на экране «Настройки».");
+
+            case HttpStatusCode.Forbidden when IsRateLimited(response):
+                throw BuildRateLimitException(response);
+
+            case HttpStatusCode.Forbidden:
+                // fine-grained PAT без нужных прав: GitHub не всегда присылает
+                // заголовки лимита — сообщение всё равно подсказываем по-русски
+                throw new GithubApiException(
+                    apiMessage is not null && apiMessage.Contains("rate limit", StringComparison.OrdinalIgnoreCase)
+                        ? "Превышен лимит запросов к GitHub API (5000 запросов в час). Подождите сброса лимита."
+                        : $"GitHub отклонил запрос (403): не хватает прав токена или запрос заблокирован. " +
+                          $"Проверьте права токена: один репозиторий, Contents: Read and write.",
+                    403);
+
+            case HttpStatusCode.NotFound:
+                if (HasRateLimitHeaders(response))
+                {
+                    throw BuildRateLimitException(response);
+                }
+
+                throw new GithubNotFoundException(
+                    apiMessage ?? "Не найдено на GitHub: проверьте репозиторий и путь к файлу.");
+
+            case HttpStatusCode.Conflict:
+                throw new GithubConflictException(
+                    apiMessage ?? "Конфликт при обновлении файла на GitHub (sha устарел).");
+
+            default:
+                throw new GithubApiException(
+                    apiMessage ?? $"GitHub ответил ошибкой {status}.", status);
+        }
+    }
+
+    private static string FormatDuration(TimeSpan duration) =>
+        duration.TotalMinutes >= 1
+            ? $"{(int)duration.TotalMinutes} мин"
+            : $"{Math.Max(1, duration.Seconds)} с";
+
+    /// <summary>Есть ли у ответа заголовки GitHub rate limit.</summary>
+    private static bool HasRateLimitHeaders(HttpResponseMessage response) =>
+        response.Headers.Contains("X-RateLimit-Remaining")
+        || response.Headers.Contains("X-RateLimit-Limit");
+
+    private static bool IsRateLimited(HttpResponseMessage response) =>
+        response.Headers.TryGetValues("X-RateLimit-Remaining", out var values)
+        && values.FirstOrDefault() == "0";
+
+    private static GithubRateLimitException BuildRateLimitException(HttpResponseMessage response)
+    {
+        int? remaining = null;
+        if (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remainingValues)
+            && int.TryParse(remainingValues.FirstOrDefault(), out var remainingValue))
+        {
+            remaining = remainingValue;
+        }
+
+        DateTimeOffset? resetAt = null;
+        if (response.Headers.TryGetValues("X-RateLimit-Reset", out var resetValues)
+            && long.TryParse(resetValues.FirstOrDefault(), out var resetUnix)
+            && resetUnix > 0)
+        {
+            resetAt = DateTimeOffset.FromUnixTimeSeconds(resetUnix);
+        }
+
+        var message = "Превышен лимит запросов к GitHub API (5000 запросов в час).";
+        if (remaining is not null)
+        {
+            message += $" Остаток запросов в текущем окне: {remaining}.";
+        }
+
+        if (resetAt is not null)
+        {
+            var remainingTime = resetAt.Value - DateTimeOffset.UtcNow;
+            message += remainingTime > TimeSpan.Zero
+                ? $" Лимит обновится через {FormatDuration(remainingTime)} (в {resetAt.Value.LocalDateTime:HH:mm})."
+                : $" Лимит сбрасывается в {resetAt.Value.LocalDateTime:HH:mm}.";
+        }
+
+        return new GithubRateLimitException(message, remaining, resetAt);
+    }
+
+    private static async Task<string?> TryReadApiMessageAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.TryGetProperty("message", out var message)
+                ? message.GetString()
+                : null;
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record GitHubConfig(string Token, string Owner, string Repo, string Branch)
+    {
+        public string RepoUrl => $"repos/{Owner}/{Repo}";
+    }
+
+    private sealed record ContentEntry(string Name, string Path);
+}

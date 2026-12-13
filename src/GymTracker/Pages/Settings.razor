@@ -1,9 +1,148 @@
 @page "/settings"
+@inject TokenStore Tokens
+@inject GitHubClient Github
+@inject HttpClient Http
 
 <PageTitle>Настройки</PageTitle>
 
 <h1 class="page-title">Настройки</h1>
 
+@if (_loaded && _tokenSaved)
+{
+    <div class="card-dark">
+        🔑 Токен сохранён: <strong>@_owner/@_repo</strong>
+        <span class="text-muted">(ветка @_branch)</span>
+    </div>
+}
+
 <div class="card-dark">
-    <div class="text-muted">Ввод GitHub PAT появится в тикете карты (02-github-client).</div>
+    <div class="mb-3">
+        <label class="form-label">GitHub-токен (fine-grained PAT)</label>
+        <input type="password" class="form-control" @bind="_token"
+               placeholder="@(_tokenSaved ? "токен уже сохранён" : "github_pat_...")"
+               autocomplete="off" />
+        <div class="form-text text-muted">
+            Права токена: один репозиторий, Contents: Read and write.
+            Токен хранится в localStorage этого браузера.
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Владелец репозитория (owner)</label>
+        <input class="form-control" @bind="_owner" placeholder="login или организация" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Репозиторий</label>
+        <input class="form-control" @bind="_repo" placeholder="имя приватного репо" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Ветка</label>
+        <input class="form-control" @bind="_branch" placeholder="@Services.TokenStore.DefaultBranch" />
+    </div>
+
+    <button class="btn btn-primary btn-lg-block" disabled="@_busy" @onclick="SaveAndValidateAsync">
+        @(_busy ? "Проверяю..." : "Проверить и сохранить")
+    </button>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="mt-3" style="color: var(--danger);">⛔ @_error</div>
+    }
+
+    @if (!string.IsNullOrEmpty(_success))
+    {
+        <div class="mt-3" style="color: var(--ok);">✅ @_success</div>
+    }
 </div>
+
+@code {
+    private bool _loaded;
+    private bool _busy;
+    private bool _tokenSaved;
+    private string _token = string.Empty;
+    private string _owner = string.Empty;
+    private string _repo = string.Empty;
+    private string _branch = Services.TokenStore.DefaultBranch;
+    private string? _error;
+    private string? _success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var credentials = await Tokens.LoadAsync();
+        _tokenSaved = !string.IsNullOrWhiteSpace(credentials.Token);
+        _owner = credentials.Owner;
+        _repo = credentials.Repo;
+        _branch = string.IsNullOrWhiteSpace(credentials.Branch)
+            ? Services.TokenStore.DefaultBranch
+            : credentials.Branch;
+
+        await LoadDefaultsAsync();
+        _loaded = true;
+    }
+
+    /// <summary>Значения по умолчанию из wwwroot/appsettings.json (если в настройках пусто).</summary>
+    private async Task LoadDefaultsAsync()
+    {
+        try
+        {
+            var settings = await Http.GetFromJsonAsync<AppSettings>("appsettings.json");
+            var github = settings?.Github;
+            if (github is null)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(_owner)) _owner = github.Owner;
+            if (string.IsNullOrWhiteSpace(_repo)) _repo = github.Repo;
+            if (string.IsNullOrWhiteSpace(_branch)) _branch = github.Branch;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException
+            or System.Text.Json.JsonException)
+        {
+            // нет конфига (или сети нет) — оставляем поля пустыми
+        }
+    }
+
+    private async Task SaveAndValidateAsync()
+    {
+        _error = null;
+        _success = null;
+
+        if (string.IsNullOrWhiteSpace(_token))
+        {
+            _error = "Введите GitHub-токен (fine-grained PAT).";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            // проверка токена до сохранения: GET /user с введённым токеном
+            var login = await Github.ValidateTokenAsync(_token.Trim());
+            await Tokens.SetTokenAsync(_token.Trim());
+            await Tokens.SetOwnerAsync(_owner.Trim());
+            await Tokens.SetRepoAsync(_repo.Trim());
+            await Tokens.SetBranchAsync(
+                string.IsNullOrWhiteSpace(_branch) ? Services.TokenStore.DefaultBranch : _branch.Trim());
+
+            _tokenSaved = true;
+            _success = string.IsNullOrEmpty(login)
+                ? "Токен проверен и сохранён."
+                : $"Токен проверен и сохранён. Пользователь GitHub: {login}.";
+        }
+        catch (GithubApiException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (GithubNetworkException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

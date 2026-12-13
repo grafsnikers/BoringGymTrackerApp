@@ -1,4 +1,4 @@
-# GitHub как "БД" для Blazor WASM: commit + push из браузера
+# GitHub как "БД" для Blazor WASM: запись через REST API из браузера (git push отклонён)
 
 Дата исследования: 2026-12-13. Все выводы проверены по первым источникам (исходный код isomorphic-git, OpenAPI-спека GitHub API, живые CORS-запросы к api.github.com / github.com, документация docs.github.com).
 
@@ -8,12 +8,14 @@
 
 ## Краткий ответ (рекомендация для POC)
 
-**Да, можно. Для POC рекомендуется: fine-grained PAT → GitHub Git Data API (createBlob + createTree + createCommit + updateRef) или Contents API PUT прямо из браузера.**
+**Настоящий git push (isomorphic-git / smart-HTTP) из браузера — нет, без своего CORS-прокси (github.com не отдаёт CORS на git-endpoints). Запись в приватный репо — да, через REST API с fine-grained PAT. Для POC: Contents API PUT на каждое автосохранение («API-коммит»: каждый PUT создаёт настоящий commit-объект в истории репо); Git Data API (createBlob + createTree + createCommit + updateRef) — запасной путь, если понадобится multi-file commit.**
 
-Причины:
+> Обновление 2026-12-13 (решение владельца): основной механизм сохранения — Contents API PUT на каждое автосохранение (см. `issues/02-github-client.md` и Notes в `map.md`); Git Data API — только запасной путь. Итоговая рекомендация — в конце этого документа.
+
+Причины, по которым git push отклонён, а REST API принят:
 
 - `api.github.com` официально отдаёт `Access-Control-Allow-Origin: *` и разрешает заголовок `Authorization` — запросы из браузера работают из любого origin (проверено live, см. §4).
-- Git Data API создаёт **настоящий** git commit (полноценный commit-объект с parent, автором, деревом), а не «простыню через интерфейс» — это официальный REST-путь «взаимодействия с Git-базой».
+- И Contents API PUT, и Git Data API создают **настоящие** git commit-объекты (Git Data API — с parent, автором, деревом): запись через REST API даёт полноценную историю репо без git push.
 - isomorphic-git технически умеет всё то же самое в браузере, но **push на github.com требует CORS-прокси**, т.к. github.com не отдаёт CORS-заголовки на git smart-HTTP endpoints (проверено live, см. §4). Для приватного repo прокси-вариант значит, что ваш PAT проходит через чужой сервер — неприемлемо.
 - OAuth device flow из pure-WASM **не работает**: эндпоинт `github.com/login/device/code` не отдаёт `Access-Control-Allow-Origin` (проверено live) — браузер заблокирует чтение ответа.
 - Риск PAT в localStorage (XSS-доступ к токену) — для личного POC приемлем при минимальных scope (один repo, только Contents: Read/Write), для «серьёзного» продукта — нет.
@@ -67,12 +69,12 @@
 
 Итого: REST API (api.github.com) — из браузера можно; «настоящий git push» по HTTP на github.com — только через прокси.
 
-## Рекомендация для GymTracker POC
+## Рекомендация для GymTracker POC (актуализирована 2026-12-13)
 
-1. Хранилище: пара JSON-файлов (например `data/*.json`) в приватном репо.
-2. При каждом «сохранении»: `GET /git/ref/heads/main` → base SHA; `createBlob` для изменённых файлов; `createTree` от последнего tree с заменой изменённых entries; `createCommit` с parent = base commit; `PATCH git/ref/heads/main`. При 409/конфликте — повторить с новым base (последний commit уже содержит данные — конфликт почти невозможен при single-user).
+1. Хранилище: один JSON-файл на тренировку (`data/<date>-<slug>.json`) в приватном репо.
+2. При каждом автосохранении (каждый подход): `PUT /repos/{owner}/{repo}/contents/data/<date>-<slug>.json` — `message` + `content` (base64) + `branch`, при обновлении существующего файла — текущий `sha` (предварительный GET). Пустой репо инициализируется первым Contents PUT. При 409/устаревшем sha — перечитать файл и повторить PUT (однопользовательский сценарий). Запасной путь при multi-file commit: Git Data API (`GET /git/ref/heads/{branch}` → `createBlob` → `createTree` → `createCommit` с parent = base commit → `PATCH git/ref/heads/{branch}`; на пустом репо даёт 409).
 3. Аутентификация: fine-grained PAT (scope: только этот repo, Contents R/W), пользователь вводит его в UI; для POC допустимо сохранить в `localStorage`.
-4. Если later нужен «настоящий» git с историей/ветками локально — вернуться к isomorphic-git + self-hosted `@isomorphic-git/cors-proxy`, но это уже не POC-уровень сложности.
+4. Если когда-нибудь понадобится «настоящий» git с историей/ветками локально — вернуться к isomorphic-git + self-hosted `@isomorphic-git/cors-proxy`, но это уже не POC-уровень сложности.
 
 ## Источники
 
