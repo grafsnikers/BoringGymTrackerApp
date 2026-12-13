@@ -1,0 +1,49 @@
+@implements IDisposable
+@inject NavigationManager Nav
+
+<nav class="tabbar">
+    <a class="tabbar-item @Active("/record")" href="/record">
+        <span class="icon">🏋️</span>
+        <span>Запись</span>
+    </a>
+    <a class="tabbar-item @Active("/history")" href="/history">
+        <span class="icon">📋</span>
+        <span>История</span>
+    </a>
+    <a class="tabbar-item @Active("/exercises")" href="/exercises">
+        <span class="icon">📈</span>
+        <span>Упражнения</span>
+    </a>
+    <a class="tabbar-item @Active("/settings")" href="/settings">
+        <span class="icon">⚙️</span>
+        <span>Настройки</span>
+    </a>
+</nav>
+
+@code {
+    private string? _baseUri;
+
+    protected override void OnInitialized()
+    {
+        _baseUri = Nav.BaseUri;
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        StateHasChanged();
+    }
+
+    private string Active(string path)
+    {
+        var current = Nav.ToAbsoluteUri(Nav.Uri);
+        var segment = current.AbsolutePath.TrimEnd('/');
+        var target = Nav.ToAbsoluteUri(_baseUri!).AbsolutePath.TrimEnd('/') + path;
+        return segment.Equals(target, StringComparison.OrdinalIgnoreCase) ? "active" : string.Empty;
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}
