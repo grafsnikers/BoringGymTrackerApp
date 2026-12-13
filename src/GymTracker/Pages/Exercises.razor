@@ -1,9 +1,134 @@
 @page "/exercises"
+@inject GitHubClient Github
 
 <PageTitle>Упражнения</PageTitle>
 
 <h1 class="page-title">Упражнения</h1>
 
-<div class="card-dark">
-    <div class="text-muted">История по упражнению появится в тикете карты (04-history).</div>
-</div>
+@if (_loading)
+{
+    <div class="card-dark text-muted">Загружаю тренировки…</div>
+}
+else if (_error is not null)
+{
+    <div class="card-dark">
+        <span style="color: var(--danger);">⛔ @_error</span>
+        @if (_notConfigured)
+        {
+            <div class="mt-2"><a class="btn btn-primary" href="/settings">Открыть «Настройки»</a></div>
+        }
+    </div>
+}
+else if (_selected is null)
+{
+    @if (_exercises.Count == 0)
+    {
+        <div class="card-dark text-muted">
+            Упражнений пока нет. Запишите тренировку на экране «Запись» — упражнения появятся здесь.
+        </div>
+    }
+    else
+    {
+        @foreach (var exercise in _exercises)
+        {
+            var summary = exercise;
+            <div class="card-dark workout-card" @onclick="@(() => SelectExercise(summary))">
+                <div class="exercise-name">💪 @exercise.Name</div>
+                <div class="text-muted" style="font-size: .85rem;">
+                    @Pluralize(exercise.SetCount, "подход", "подхода", "подходов") ·
+                    последний раз @exercise.LastDate.ToString("D")
+                </div>
+            </div>
+        }
+    }
+}
+else
+{
+    <button class="btn-back" @onclick="@(() => _selected = null)">← К списку</button>
+
+    <div class="card-dark">
+        <div class="exercise-name">💪 @_selected</div>
+    </div>
+
+    @if (_timeline.Count == 0)
+    {
+        <div class="card-dark text-muted">Подходов по этому упражнению не записано.</div>
+    }
+    else
+    {
+        @foreach (var entry in _timeline)
+        {
+            <div class="set-row">
+                <span class="text-muted" style="font-size: .85rem;">@entry.Date.ToString("D")</span>
+                <span>@FormatWeight(entry.Weight) кг × @entry.Reps повторов</span>
+            </div>
+        }
+    }
+}
+
+@code {
+    private IReadOnlyList<ExerciseSummary> _exercises = [];
+    private IReadOnlyList<SetEntry> _timeline = [];
+    private IReadOnlyList<Workout> _workouts = [];
+    private string? _selected;
+    private bool _loading = true;
+    private string? _error;
+    private bool _notConfigured;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        _notConfigured = false;
+        try
+        {
+            // одно чтение через кэш GitHubClient (TTL 10 с): список упражнений
+            // считается из тех же тренировок, что и хронология — повторных запросов нет
+            _workouts = await Github.ListWorkoutsAsync();
+            _exercises = ExerciseHistory.ListExercises(_workouts);
+        }
+        catch (GithubNotConfiguredException ex)
+        {
+            _notConfigured = true;
+            _error = ex.Message;
+        }
+        catch (GithubApiException ex)
+        {
+            _error = $"Не удалось загрузить упражнения: {ex.Message}";
+        }
+        catch (GithubNetworkException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void SelectExercise(ExerciseSummary exercise)
+    {
+        _selected = exercise.Name;
+        _timeline = ExerciseHistory.Timeline(_workouts, exercise.Name);
+    }
+
+    private static string Pluralize(int count, string one, string few, string many)
+    {
+        var mod100 = Math.Abs(count) % 100;
+        var mod10 = Math.Abs(count) % 10;
+        var form = mod100 is >= 11 and <= 14
+            ? many
+            : mod10 switch { 1 => one, 2 or 3 or 4 => few, _ => many };
+        return $"{count} {form}";
+    }
+
+    private static string FormatWeight(decimal weight) =>
+        weight == decimal.Truncate(weight)
+            ? ((long)weight).ToString(System.Globalization.CultureInfo.CurrentCulture)
+            : weight.ToString(System.Globalization.CultureInfo.CurrentCulture);
+}

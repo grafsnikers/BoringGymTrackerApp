@@ -211,6 +211,31 @@ main {
     color: var(--text-muted) !important;
 }
 
+/* ---- Экраны просмотра (история, упражнения) ---- */
+
+.workout-card {
+    cursor: pointer;
+}
+
+.workout-card:active {
+    background-color: var(--surface-2);
+}
+
+.workout-card-date {
+    font-weight: 600;
+    margin-bottom: 0.2rem;
+}
+
+.btn-back {
+    background: none;
+    border: none;
+    color: var(--accent);
+    padding: 0;
+    margin-bottom: 0.75rem;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
 /* ---- Buttons ---- */
 
 .btn-lg-block {
