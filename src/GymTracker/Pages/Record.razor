@@ -4,7 +4,11 @@
 
 <PageTitle>Запись тренировки</PageTitle>
 
-<h1 class="page-title">Запись тренировки</h1>
+<div class="page-title-row">
+    <h1 class="page-title">Запись тренировки</h1>
+    <button type="button" class="btn-fs" onclick="gymtracker.toggleFullscreen()"
+            title="Полноэкранный режим">⛶</button>
+</div>
 
 @if (_autosaver is not null && _autosaver.State != SaveState.Idle)
 {

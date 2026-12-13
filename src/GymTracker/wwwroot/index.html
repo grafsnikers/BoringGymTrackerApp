@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>GymTracker</title>
     <meta name="theme-color" content="#101418" />
     <base href="/" />
@@ -27,6 +27,35 @@
             } catch (e) {
                 // localStorage недоступен (например, приватный режим) — остаёмся на тёмной
             }
+            window.gymtracker.isFullscreen = function () {
+                return !!document.fullscreenElement;
+            };
+            // iOS Safari: обычный Fullscreen API не поддерживается в веб-контексте —
+            // если iOS 16.4+, используем Standalone (PWA) режим; если его нет,
+            // показываем инструкцию «Добавить на экран Домой» в alert.
+            var fsSupported = !!(document.documentElement.requestFullscreen);
+            window.gymtracker.toggleFullscreen = function () {
+                if (document.fullscreenElement) {
+                    document.exitFullscreen();
+                    return;
+                }
+                if (!fsSupported) {
+                    // iOS: показываем инструкцию
+                    if (window.navigator.standalone) {
+                        // уже в standalone — выходим через history.back()
+                        window.history.back();
+                    } else {
+                        alert('Для полноэкранного режима на iPhone:\n\n' +
+                              '1. Нажмите кнопку «Поделиться» (□↑) внизу Safari\n' +
+                              '2. Прокрутите вниз и выберите «На экран «Домой»»\n' +
+                              '3. Откройте GymTracker с рабочего стола — интерфейс будет без панелей Safari');
+                    }
+                } else {
+                    document.documentElement.requestFullscreen().catch(function (e) {
+                        console.warn('Fullscreen недоступен: ' + e.message);
+                    });
+                }
+            };
         })();
     </script>
     <script type="importmap"></script>

@@ -79,6 +79,7 @@ dotnet test src/GymTracker.Tests      # 73 теста, все зелёные, ~1
 - **404 на `GymTracker.styles.css` при каждой загрузке** — предсуществующий шум: index.html ссылается на scoped-CSS бандл, а scoped-CSS в проекте нет, бандл не генерится. Не чинить в рамках UI-задач; в `errors` эта строка ожидаема.
 - **Первая загрузка Blazor WASM медленная** (до десятков секунд): только `expect`, никаких `sleep`.
 - **`taskkill` в Git Bash**: флаги удваивать — `//PID //T //F`, иначе MSYS склеит их в пути.
+- **Доступ с телефона только по HTTPS** (`https://<IP>:5265`, сервер биндит http 5264 + https 5265): по `http://<IP>:5264` страница вечно висит на загрузке — Blazor-рантайм требует `crypto.subtle`, а он доступен только в secure context (localhost или HTTPS). Симптом в консоли: `This engine doesn't support crypto.subtle`. Для e2e по самоподписанному HTTPS-эндпоинту контексту Playwright нужен `ignoreHTTPSErrors: true`.
 - **Кнопка «Проверить и сохранить» в Настройках требует валидный PAT и сеть** — в e2e без токена не жать; для UI-проверок хватает навигации и переключателя темы.
 
 ## Troubleshooting
