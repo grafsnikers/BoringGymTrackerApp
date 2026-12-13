@@ -56,8 +56,10 @@ else
         📅 @_workout.Date.ToString("D") — сегодня, дата подставляется автоматически
     </div>
 
-    @foreach (var exercise in _workout.Exercises)
+    @for (var i = 0; i < _workout.Exercises.Count; i++)
     {
+        var exercise = _workout.Exercises[i];
+        var index = i; // локальная копия: замыкание @onclick должно захватить значение, а не переменную цикла
         <div class="card-dark">
             <div class="exercise-name">💪 @exercise.Name</div>
 
@@ -77,7 +79,7 @@ else
                        data-weight="true" placeholder="Вес, кг" />
                 <input type="text" inputmode="numeric" class="form-control" @bind="_reps"
                        placeholder="Повторы" />
-                <button class="btn btn-primary" @onclick="@(() => AddSetAsync(exercise))">+ Подход</button>
+                <button class="btn btn-primary" @onclick="@(() => AddSetAsync(exercise, index))">+ Подход</button>
             </div>
         </div>
     }
@@ -189,10 +191,11 @@ else
         _exerciseName = string.Empty;
         _autosaver.NotifyChanged(_workout);
 
-        await FocusWeightAsync();
+        // Новое упражнение — в конце списка, фокус на его поле «Вес»
+        await FocusWeightAsync(_workout.Exercises.Count - 1, _workout.Exercises.Count);
     }
 
-    private async Task AddSetAsync(Exercise exercise)
+    private async Task AddSetAsync(Exercise exercise, int exerciseIndex)
     {
         _inputError = null;
 
@@ -213,15 +216,16 @@ else
         _reps = string.Empty;
         _autosaver.NotifyChanged(_workout);
 
-        // Возвращаем фокус на «Вес»: если он уже там — клавиатура не уходит
-        await FocusWeightAsync();
+        // Возвращаем фокус на «Вес» именно этого упражнения (индекс —
+        // порядок карточек на странице): если фокус уже там — клавиатура не уходит
+        await FocusWeightAsync(exerciseIndex);
     }
 
-    private async Task FocusWeightAsync()
+    private async Task FocusWeightAsync(int exerciseIndex, int exerciseCount = 0)
     {
         try
         {
-            await JS.InvokeVoidAsync("gymtracker.focusWeight");
+            await JS.InvokeVoidAsync("gymtracker.focusWeight", exerciseIndex, exerciseCount);
         }
         catch (JSException)
         {

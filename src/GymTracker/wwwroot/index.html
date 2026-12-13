@@ -47,9 +47,22 @@
             // Фокус на поле «Вес» после «+ Добавить упражнение» / «+ Подход».
             // preventScroll: браузер не скроллит сам — центрирование с учётом клавиатуры
             // делает focusin-обработчик выше.
-            window.gymtracker.focusWeight = function () {
-                var el = document.querySelector('[data-weight]');
-                if (el) el.focus({ preventScroll: true });
+            // index — порядковый номер упражнения (-1 или undefined — последнее).
+            // Без индекса querySelector всегда вернул бы поле первого упражнения.
+            // count — сколько упражнений должно быть в DOM (новая карточка может
+            // ещё не отрисоваться на момент вызова — ждём рендер, но не дольше ~20 тиков).
+            window.gymtracker.focusWeight = function (index, count, attempt) {
+                attempt = attempt || 0;
+                var els = document.querySelectorAll('[data-weight]');
+                if (typeof count === 'number' && count > els.length && attempt < 20) {
+                    setTimeout(function () { window.gymtracker.focusWeight(index, count, attempt + 1); }, 0);
+                    return;
+                }
+                if (!els.length) return;
+                var el = (typeof index !== 'number' || index < 0)
+                    ? els[els.length - 1]
+                    : els[Math.min(index, els.length - 1)];
+                el.focus({ preventScroll: true });
             };
             // Текущее значение активного поля ввода — для Enter-обработчика (см. Record.razor)
             window.gymtracker.activeValue = function () {
