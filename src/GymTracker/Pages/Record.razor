@@ -1,6 +1,7 @@
 @page "/record"
 @implements IAsyncDisposable
 @inject GitHubClient Github
+@inject IJSRuntime JS
 
 <PageTitle>Запись тренировки</PageTitle>
 
@@ -73,10 +74,10 @@ else
 
             <div class="set-inputs">
                 <input type="text" inputmode="decimal" class="form-control" @bind="_weight"
-                       placeholder="Вес, кг" />
+                       data-weight="true" placeholder="Вес, кг" />
                 <input type="text" inputmode="numeric" class="form-control" @bind="_reps"
                        placeholder="Повторы" />
-                <button class="btn btn-primary" @onclick="@(() => AddSet(exercise))">+ Подход</button>
+                <button class="btn btn-primary" @onclick="@(() => AddSetAsync(exercise))">+ Подход</button>
             </div>
         </div>
     }
@@ -84,8 +85,8 @@ else
     <div class="card-dark">
         <label class="form-label">Новое упражнение</label>
         <input class="form-control" @bind="_exerciseName" placeholder="Например: жим лежа"
-               @onkeydown="OnExerciseNameKeydown" />
-        <button class="btn btn-primary btn-lg-block mt-2" @onclick="AddExercise">
+               @onkeydown="OnExerciseNameKeydownAsync" />
+        <button class="btn btn-primary btn-lg-block mt-2" @onclick="AddExerciseAsync">
             + Добавить упражнение
         </button>
     </div>
@@ -94,6 +95,11 @@ else
     {
         <div class="input-error">@_inputError</div>
     }
+
+    @* Пустое «скролл-пространство»: пока клавиатура выезжает, браузеру есть
+       куда проскроллить, чтобы поднять активное поле над клавиатурой —
+       страница не прыгает вверх-вниз *@
+    <div class="record-keyboard-spacer" aria-hidden="true"></div>
 }
 
 @code {
@@ -169,7 +175,7 @@ else
         _ => string.Empty,
     };
 
-    private void AddExercise()
+    private async Task AddExerciseAsync()
     {
         _inputError = null;
         var name = _exerciseName.Trim();
@@ -182,9 +188,11 @@ else
         _workout.Exercises.Add(new Exercise { Name = name });
         _exerciseName = string.Empty;
         _autosaver.NotifyChanged(_workout);
+
+        await FocusWeightAsync();
     }
 
-    private void AddSet(Exercise exercise)
+    private async Task AddSetAsync(Exercise exercise)
     {
         _inputError = null;
 
@@ -204,6 +212,21 @@ else
         _weight = string.Empty;
         _reps = string.Empty;
         _autosaver.NotifyChanged(_workout);
+
+        // Возвращаем фокус на «Вес»: если он уже там — клавиатура не уходит
+        await FocusWeightAsync();
+    }
+
+    private async Task FocusWeightAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("gymtracker.focusWeight");
+        }
+        catch (JSException)
+        {
+            // косметика: если JS недоступен, просто пропускаем
+        }
     }
 
     private async Task RetryAsync()
@@ -219,12 +242,26 @@ else
         }
     }
 
-    private void OnExerciseNameKeydown(KeyboardEventArgs args)
+    private async Task OnExerciseNameKeydownAsync(KeyboardEventArgs args)
     {
-        if (args.Key == "Enter")
+        if (args.Key != "Enter")
         {
-            AddExercise();
+            return;
         }
+
+        // На мобильных Safari/Chrome значение поля из @bind может ещё не доехать к
+        // обработчику Enter — берём актуальный текст прямо из DOM.
+        try
+        {
+            var domName = await JS.InvokeAsync<string>("gymtracker.activeValue");
+            if (_exerciseName.Trim().Length == 0 && !string.IsNullOrWhiteSpace(domName))
+            {
+                _exerciseName = domName;
+            }
+        }
+        catch (JSException) { }
+
+        await AddExerciseAsync();
     }
 
     private static bool TryParseWeight(string text, out decimal weight)
