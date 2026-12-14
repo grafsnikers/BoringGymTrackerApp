@@ -355,6 +355,90 @@ public class GitHubClientTests
         Assert.Empty(handler.Requests);
     }
 
+    // ---- CheckRepositoryAsync (тикет 18) ----
+
+    [Fact]
+    public async Task CheckRepository_200_GetsRepoUrlWithBearerToken()
+    {
+        var (client, handler, _) = CreateClient(_ => JsonOk("""{"id":1,"name":"gym","private":true}"""));
+
+        await client.CheckRepositoryAsync(Owner, Repo, "fresh-pat");
+
+        Assert.Equal(HttpMethod.Get, handler.Requests[0].Method);
+        Assert.Equal("https://api.github.com/repos/sv/gym", handler.Requests[0].RequestUri!.ToString());
+        Assert.Equal("Bearer fresh-pat", handler.Requests[0].Headers.Authorization?.ToString());
+    }
+
+    [Fact]
+    public async Task CheckRepository_404_ThrowsNotFoundNamingBothCauses()
+    {
+        // GitHub не различает «репозитория нет» и «токену нет доступа»:
+        // сообщение называет обе причины, а не общий «Не найдено на GitHub»
+        var (client, handler, _) = CreateClient(
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""));
+
+        var ex = await Assert.ThrowsAsync<GithubNotFoundException>(
+            () => client.CheckRepositoryAsync(Owner, "gym-typo", Token));
+
+        Assert.Equal(404, ex.StatusCode);
+        Assert.Equal("Репозиторий не найден или нет доступа к нему с этим токеном. " +
+                       "Проверьте название репозитория и права токена.", ex.Message);
+        Assert.Single(handler.Requests); // повторных запросов нет
+    }
+
+    [Fact]
+    public async Task CheckRepository_404RateLimit_ThrowsRateLimitNotNotFound()
+    {
+        // Remaining=0: это лимит, а не «репозиторий не найден»
+        var (client, _, _) = CreateClient(_ =>
+        {
+            var response = FakeHttpHandler.Json(
+                HttpStatusCode.NotFound, """{"message":"Not Found"}""");
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "0");
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Reset",
+                (DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 600).ToString());
+            return response;
+        });
+
+        var ex = await Assert.ThrowsAsync<GithubRateLimitException>(
+            () => client.CheckRepositoryAsync(Owner, Repo, Token));
+
+        Assert.Equal(0, ex.Remaining);
+    }
+
+    [Fact]
+    public async Task CheckRepository_404СЗаголовкамиЛимита_НеRateLimit()
+    {
+        // заголовки лимита GitHub присылает у всех ответов: 404 с остатком
+        // запросов — это «репозитория нет», а не превышение лимита
+        var (client, _, _) = CreateClient(_ =>
+        {
+            var response = FakeHttpHandler.Json(
+                HttpStatusCode.NotFound, """{"message":"Not Found"}""");
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "4999");
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Limit", "5000");
+            return response;
+        });
+
+        await Assert.ThrowsAsync<GithubNotFoundException>(
+            () => client.CheckRepositoryAsync(Owner, Repo, Token));
+    }
+
+    [Fact]
+    public async Task CheckRepository_ПустойИлиНекорректныйRepo_ThrowsNotConfiguredWithoutRequest()
+    {
+        var (client, handler, _) = CreateClient(_ => JsonOk("{}"));
+
+        await Assert.ThrowsAsync<GithubNotConfiguredException>(
+            () => client.CheckRepositoryAsync(Owner, "", Token));
+        await Assert.ThrowsAsync<GithubNotConfiguredException>(
+            () => client.CheckRepositoryAsync("", Repo, Token));
+        await Assert.ThrowsAsync<GithubNotConfiguredException>(
+            () => client.CheckRepositoryAsync(Owner, "bad repo", Token));
+
+        Assert.Empty(handler.Requests); // ни один запрос не отправлен
+    }
+
     // ---- Сетевые ошибки ----
 
     [Fact]

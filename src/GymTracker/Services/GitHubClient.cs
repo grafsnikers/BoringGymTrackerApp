@@ -26,6 +26,22 @@ public sealed class GitHubClient
     /// <summary>Пауза перед повторной попыткой пересборки снапшота после ошибки (best-effort).</summary>
     private static readonly TimeSpan RebuildBackoff = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// Репозиторий не задан (пустые owner или repo): единый текст для LoadConfigAsync
+    /// и проверки репозитория при сохранении настроек (тикет 18-empty-repo-vs-wrong-repo).
+    /// </summary>
+    internal const string RepositoryNotSetMessage =
+        "Репозиторий не задан. Укажите owner и название репозитория на экране «Настройки».";
+
+    /// <summary>
+    /// 404 GET /repos/{owner}/{repo} (тикет 18): GitHub намеренно не различает
+    /// «репозитория нет» и «токену нет доступа» (иначе по 404 можно вычислить
+    /// существование чужого приватного репозитория), поэтому текст называет обе причины.
+    /// </summary>
+    internal const string RepositoryNotFoundMessage =
+        "Репозиторий не найден или нет доступа к нему с этим токеном. " +
+        "Проверьте название репозитория и права токена.";
+
     private readonly HttpClient _http;
     private readonly TokenStore _tokens;
 
@@ -107,6 +123,39 @@ public sealed class GitHubClient
         }
 
         return token.Trim();
+    }
+
+    /// <summary>
+    /// Проверить, что репозиторий существует и доступен токену (тикет 18):
+    /// GET /repos/{owner}/{repo}. Вызывается экраном «Настройки» перед сохранением:
+    /// без этой проверки опечатка в имени репозитория выглядела бы как «тренировок
+    /// пока нет» (404 листинга data/ — намеренно не ошибка, ListDirectoryAsync).
+    /// Пустые owner/repo — ошибка конфигурации, запрос при этом не отправляется.
+    /// Прочие 404 (репозитория нет либо токену нет доступа) — <see cref="GithubNotFoundException"/>
+    /// с текстом про обе причины; явный rate limit (Remaining=0) распознаётся раньше
+    /// и сообщается как лимит, а не как «репозиторий не найден».
+    /// </summary>
+    public async Task CheckRepositoryAsync(string owner, string repo, string token)
+    {
+        EnsureRepositoryConfigured(owner, repo);
+
+        using var request = CreateRequest(HttpMethod.Get, $"repos/{owner}/{repo}", token);
+        using var response = await SendAsync(request);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            // 404 с исчерпанным лимитом — это лимит, а не «репозитория нет»:
+            // смотрим именно Remaining=0, потому что заголовки лимита GitHub
+            // присылает у всех ответов (ср. TryGetSnapshotAsync)
+            if (IsRateLimited(response))
+            {
+                throw BuildRateLimitException(response);
+            }
+
+            throw new GithubNotFoundException(RepositoryNotFoundMessage);
+        }
+
+        await EnsureSuccessAsync(response);
     }
 
     private async Task<string> ValidateTokenCoreAsync(string? tokenOverride)
@@ -374,22 +423,30 @@ public sealed class GitHubClient
                 "Токен GitHub не задан. Введите fine-grained PAT на экране «Настройки».");
         }
 
-        if (string.IsNullOrWhiteSpace(credentials.Owner) || string.IsNullOrWhiteSpace(credentials.Repo))
+        EnsureRepositoryConfigured(credentials.Owner, credentials.Repo);
+
+        return new GitHubConfig(credentials.Token, credentials.Owner, credentials.Repo, credentials.Branch);
+    }
+
+    /// <summary>
+    /// Проверка owner/repo перед подстановкой в URL (общая для <see cref="LoadConfigAsync"/>
+    /// и <see cref="CheckRepositoryAsync"/>): пустые значения — «репозиторий не задан»,
+    /// а пробелы и управляющие символы сделали бы запрос невалидным (сырой Uri/FormatException) —
+    /// в обоих случаях просим исправить настройки вместо невнятной ошибки API.
+    /// </summary>
+    private static void EnsureRepositoryConfigured(string owner, string repo)
+    {
+        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(repo))
         {
-            throw new GithubNotConfiguredException(
-                "Репозиторий не задан. Укажите owner и название репозитория на экране «Настройки».");
+            throw new GithubNotConfiguredException(RepositoryNotSetMessage);
         }
 
-        // owner/repo подставляются в URL: пробелы и управляющие символы сделали бы
-        // запрос невалидным (сырой Uri/FormatException) — просим исправить настройки
-        if (!IsSafeRepoSegment(credentials.Owner) || !IsSafeRepoSegment(credentials.Repo))
+        if (!IsSafeRepoSegment(owner) || !IsSafeRepoSegment(repo))
         {
             throw new GithubNotConfiguredException(
                 "Некорректные owner или репозиторий в настройках: допустимы только буквы, цифры, " +
                 "дефис, точка и нижнее подчёркивание. Проверьте значения на экране «Настройки».");
         }
-
-        return new GitHubConfig(credentials.Token, credentials.Owner, credentials.Repo, credentials.Branch);
     }
 
     private static bool IsSafeRepoSegment(string value) =>

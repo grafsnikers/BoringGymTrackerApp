@@ -78,8 +78,10 @@ public class SettingsSaverTests
     {
         // после сохранения с пустым owner запросы на других экранах уходят
         // в repos/<login>/...: новый клиент читает тот же localStorage
+        // (второй ответ — проверка репозитория при сохранении, тикет 18)
         var (saver, js, handler) = Create(
             _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"sv"}"""),
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"id":1,"name":"gym"}"""),
             _ => FakeHttpHandler.Json(HttpStatusCode.OK, "[]"));
 
         await saver.SaveAsync(Input());
@@ -224,5 +226,86 @@ public class SettingsSaverTests
 
         Assert.Equal(TokenStore.DefaultBranch, outcome.Branch);
         Assert.Equal(TokenStore.DefaultBranch, js.Storage["gymtracker.branch"]);
+    }
+
+    // ---- Проверка репозитория перед сохранением (тикет 18) ----
+
+    [Fact]
+    public async Task Save_RepositoryFound_SavesEverythingAndChecksRepoWithInputToken()
+    {
+        // успех проверки репо: сохранены все четыре настройки, запрос к репо
+        // уходит после GET /user и с тем же токеном, что проверяли
+        var (saver, js, handler) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"sv"}"""),
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"id":1,"name":"gym","private":true}"""));
+
+        var outcome = await saver.SaveAsync(Input(owner: "sv"));
+
+        Assert.Equal("sv", outcome.Login);
+        Assert.Equal("sv", outcome.Owner);
+        Assert.Equal("gym", outcome.Repo);
+        Assert.Equal(TokenStore.DefaultBranch, outcome.Branch);
+        Assert.Equal(Token, js.Storage["gymtracker.token"]);
+        Assert.Equal("sv", js.Storage["gymtracker.owner"]);
+        Assert.Equal("gym", js.Storage["gymtracker.repo"]);
+        Assert.Equal(TokenStore.DefaultBranch, js.Storage["gymtracker.branch"]);
+
+        Assert.Equal("https://api.github.com/repos/sv/gym", handler.Requests[1].RequestUri!.ToString());
+        Assert.Equal("Bearer tok", handler.Requests[1].Headers.Authorization?.ToString());
+    }
+
+    [Fact]
+    public async Task Save_Repository404_ThrowsNotFound_NothingSaved()
+    {
+        // репозитория нет либо токену нет доступа: ошибка — и в TokenStore
+        // не уходит ни токен, ни owner/repo/branch (как при неверном токене)
+        var (saver, js, handler) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"sv"}"""),
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""));
+
+        var ex = await Assert.ThrowsAsync<GithubNotFoundException>(
+            () => saver.SaveAsync(Input()));
+
+        Assert.Contains("не найден", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("токен", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal("https://api.github.com/repos/sv/gym", handler.Requests[1].RequestUri!.ToString());
+
+        Assert.False(js.Storage.ContainsKey("gymtracker.token"));
+        Assert.False(js.Storage.ContainsKey("gymtracker.owner"));
+        Assert.False(js.Storage.ContainsKey("gymtracker.repo"));
+        Assert.False(js.Storage.ContainsKey("gymtracker.branch"));
+    }
+
+    [Fact]
+    public async Task Save_TokenInvalid_RepositoryNotRequested()
+    {
+        // порядок: невалидный токен падает на GET /user — запроса репо нет
+        var (saver, js, handler) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}"""));
+
+        await Assert.ThrowsAsync<GithubAuthException>(() => saver.SaveAsync(Input(owner: "sv")));
+
+        Assert.Single(handler.Requests);
+        Assert.Equal("https://api.github.com/user", handler.Requests[0].RequestUri!.ToString());
+        Assert.False(js.Storage.ContainsKey("gymtracker.token"));
+    }
+
+    [Fact]
+    public async Task Save_EmptyRepository_ThrowsNotConfigured_WithoutRepositoryRequest()
+    {
+        // пустой repo — та же ошибка конфигурации, что и при чтении настроек,
+        // и запрос к репозиторию не отправляется
+        var (saver, js, handler) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"sv"}"""));
+
+        var ex = await Assert.ThrowsAsync<GithubNotConfiguredException>(
+            () => saver.SaveAsync(Input(repo: "   ")));
+
+        Assert.Equal(GitHubClient.RepositoryNotSetMessage, ex.Message);
+        Assert.Single(handler.Requests); // только GET /user
+        Assert.False(js.Storage.ContainsKey("gymtracker.token"));
+        Assert.False(js.Storage.ContainsKey("gymtracker.repo"));
     }
 }
