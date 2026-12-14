@@ -5,6 +5,7 @@ public sealed record SettingsSaveInput(
     string? TokenInput,
     string? SavedToken,
     bool TokenSaved,
+    string? SavedOwner,
     string? OwnerInput,
     string? RepoInput,
     string? BranchInput);
@@ -14,10 +15,12 @@ public sealed record SettingsSaveOutcome(string Login, string Owner, string Repo
 
 /// <summary>
 /// Проверка токена и сохранение настроек репозитория (экран «Настройки»).
-/// Owner: берётся из введённого значения; если поле пустое — подставляется
-/// login из ответа GET /user (fine-grained PAT привязан к одному репозиторию,
-/// тикет 10-owner-from-token). Введённый вручную owner не перетирается
-/// (кейс организации, где login токена ≠ owner репозитория).
+/// Owner — единственный источник: токен. Сохранённый owner никогда не
+/// перетирается введённым значением поля (тикет 17-owner-deadend-unblock,
+/// иначе неверный owner из старых настроек был бы нечем исправить — поле
+/// owner в UI disabled). Смена токена переподставляет owner из login
+/// нового токена (GET /user); при пустом login остаётся сохранённый owner;
+/// при первом сохранении — введённое значение поля или login (тикет 10).
 /// </summary>
 public sealed class SettingsSaver(GitHubClient github, TokenStore tokens)
 {
@@ -37,17 +40,21 @@ public sealed class SettingsSaver(GitHubClient github, TokenStore tokens)
                 "Введите GitHub-токен (fine-grained PAT).");
         }
 
+        var tokenChanged = !string.Equals(tokenToUse, (input.SavedToken ?? string.Empty).Trim(),
+            StringComparison.Ordinal);
+
         // проверка токена до сохранения: GET /user
         var login = await github.ValidateTokenAsync(tokenToUse);
 
-        var owner = ResolveOwner(input.OwnerInput, login);
+        var owner = ResolveOwner(input.OwnerInput, login, tokenChanged, input.SavedOwner);
         if (owner.Length == 0)
         {
-            // поле owner пустое и login из GET /user не пришёл: определить
-            // владельца нечем — ошибка сохранения, а не пустой owner в хранилище
+            // определить владельца нечем: нет ни сохранённого owner, ни login
+            // из GET /user — ошибка сохранения, а не пустой owner в хранилище
             throw new GithubNotConfiguredException(
-                "Не удалось определить владельца репозитория по токену (GET /user не вернул login). " +
-                "Укажите owner вручную на экране «Настройки».");
+                "Не удалось определить владельца репозитория по токену " +
+                "(GET /user не вернул login, сохранённого owner нет). " +
+                "Проверьте токен и попробуйте сохранить снова.");
         }
 
         var repo = input.RepoInput?.Trim() ?? string.Empty;
@@ -61,7 +68,31 @@ public sealed class SettingsSaver(GitHubClient github, TokenStore tokens)
         return new SettingsSaveOutcome(login, owner, repo, branch);
     }
 
-    /// <summary>Owner для сохранения: введённое значение, иначе login из GET /user.</summary>
-    private static string ResolveOwner(string? ownerInput, string? login) =>
-        string.IsNullOrWhiteSpace(ownerInput) ? (login ?? string.Empty).Trim() : ownerInput.Trim();
+    /// <summary>
+    /// Owner для сохранения (решение владельца 2026-12-14, тикет 17):
+    /// токен — единственный источник owner. При смене токена (tokenChanged) —
+    /// login из GET /user нового токена; если login пуст, остаётся сохранённый
+    /// owner (savedOwner). При первом сохранении (сохранённого owner нет) —
+    /// введённое значение поля (единственная точка ввода, до сохранения оно
+    /// ещё не «залипло»), иначе login из GET /user.
+    /// </summary>
+    private static string ResolveOwner(string? ownerInput, string? login, bool tokenChanged, string? savedOwner)
+    {
+        var trimmedLogin = (login ?? string.Empty).Trim();
+        var trimmedInput = (ownerInput ?? string.Empty).Trim();
+        var trimmedSaved = (savedOwner ?? string.Empty).Trim();
+
+        if (tokenChanged && trimmedSaved.Length == 0)
+        {
+            // первое сохранение: сохранённого owner нет — приоритет введённому
+            return trimmedInput.Length > 0 ? trimmedInput : trimmedLogin;
+        }
+
+        if (tokenChanged)
+        {
+            return trimmedLogin.Length > 0 ? trimmedLogin : trimmedSaved;
+        }
+
+        return trimmedSaved.Length > 0 ? trimmedSaved : trimmedLogin;
+    }
 }

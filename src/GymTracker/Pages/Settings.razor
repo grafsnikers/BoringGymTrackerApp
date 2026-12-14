@@ -120,6 +120,7 @@
     private string _tokenMasked = string.Empty;
     private string _savedToken = string.Empty;
     private string _token = string.Empty;
+    private string _savedOwner = string.Empty;
     private string _owner = string.Empty;
     private string _repo = string.Empty;
     private string _branch = Services.TokenStore.DefaultBranch;
@@ -141,6 +142,11 @@
         _savedToken = credentials.Token;
         _tokenSaved = !string.IsNullOrWhiteSpace(credentials.Token);
         _tokenMasked = MaskToken(_savedToken);
+        // owner из TokenStore запоминается отдельно: при смене токена SettingsSaver
+        // переподставляет owner из login нового токена, а при пустом login —
+        // оставляет именно сохранённый (не значение поля, которое LoadDefaultsAsync
+        // мог уже подставить из appsettings.json) — тикет 17-owner-deadend-unblock
+        _savedOwner = credentials.Owner;
         _owner = credentials.Owner;
         _repo = credentials.Repo;
         _branch = Services.TokenStore.NormalizeBranch(credentials.Branch);
@@ -247,7 +253,7 @@
             // проверка токена и сохранение настроек; пустой owner подставляется
             // из login ответа GET /user (логика — SettingsSaver)
             var outcome = await SettingsSave.SaveAsync(new SettingsSaveInput(
-                _token, _savedToken, _tokenSaved, _owner, _repo, _branch));
+                _token, _savedToken, _tokenSaved, _savedOwner, _owner, _repo, _branch));
 
             _owner = outcome.Owner; // показываем подставленный owner в поле
             _tokenSaved = true;

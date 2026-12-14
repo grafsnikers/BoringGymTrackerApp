@@ -5,9 +5,10 @@ using Xunit;
 namespace GymTracker.Tests;
 
 /// <summary>
-/// «Проверить и сохранить» на экране Настроек (тикет 10-owner-from-token):
-/// owner берётся из введённого значения, а при пустом поле — из login ответа
-/// GET /user. Сеть подменена FakeHttpHandler, localStorage — FakeJsRuntime.
+/// «Проверить и сохранить» на экране Настроек (тикет 10-owner-from-token,
+/// тикет 17-owner-deadend-unblock): owner подставляется из login ответа
+/// GET /user, а при смене токена — всегда из login нового токена.
+/// Сеть подменена FakeHttpHandler, localStorage — FakeJsRuntime.
 /// </summary>
 public class SettingsSaverTests
 {
@@ -30,8 +31,21 @@ public class SettingsSaverTests
         string repo = "gym",
         string branch = "main",
         bool tokenSaved = false,
-        string? savedToken = null) =>
-        new(token, savedToken, tokenSaved, owner, repo, branch);
+        string? savedToken = null,
+        string? savedOwner = null)
+    {
+        // по умолчанию сохранённый owner = значение поля owner (типичный UI-кейс:
+        // поле подгружает сохранённые настройки); savedToken — чтобы тест не
+        // путал «пустая ветка first-save» с «токен изменился»
+        if (savedOwner is null)
+        {
+            savedOwner = owner;
+        }
+
+        savedToken ??= token;
+
+        return new(token, savedToken, tokenSaved, savedOwner, owner, repo, branch);
+    }
 
     [Fact]
     public async Task Save_EmptyOwner_StoresLoginFromToken()
@@ -82,12 +96,15 @@ public class SettingsSaverTests
     }
 
     [Fact]
-    public async Task Save_ManualOwner_KeptNotOverriddenByLogin()
+    public async Task Save_FirstSave_EmptySavedOwner_ManualOwnerUsed_OverLogin()
     {
+        // первое сохранение: сохранённого owner нет (поле owner пустое),
+        // введённое значение приоритетно над login из GET /user (тикет 10)
         var (saver, js, _) = Create(
             _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"sv"}"""));
 
-        var outcome = await saver.SaveAsync(Input(owner: " org-name "));
+        var outcome = await saver.SaveAsync(
+            Input(owner: " org-name ", savedOwner: null));
 
         Assert.Equal("org-name", outcome.Owner);
         Assert.Equal("org-name", js.Storage["gymtracker.owner"]);
@@ -129,6 +146,72 @@ public class SettingsSaverTests
         Assert.Equal("saved-pat", js.Storage["gymtracker.token"]);
         Assert.Equal("sv", outcome.Owner);
         Assert.Equal("Bearer saved-pat", handler.Requests[0].Headers.Authorization?.ToString());
+    }
+
+    [Fact]
+    public async Task Save_TokenChanged_OwnerReplacedByNewLogin()
+    {
+        // тикет 17: смена токена переподставляет owner из login нового токена,
+        // игнорируя сохранённый owner (иначе неверный owner из старых настроек
+        // был бы нечем исправить — поле owner в UI disabled)
+        var (saver, js, _) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"new-login"}"""));
+
+        var outcome = await saver.SaveAsync(
+            Input(owner: "old-owner", tokenSaved: true, savedToken: "old-pat"));
+
+        Assert.Equal("new-login", outcome.Owner);
+        Assert.Equal("new-login", js.Storage["gymtracker.owner"]);
+    }
+
+    [Fact]
+    public async Task Save_TokenChanged_EmptyLogin_KeepsSavedOwner()
+    {
+        // новый токен не вернул login: сохранённый owner (SavedOwner) остаётся
+        // даже когда поле owner уже подставлено из appsettings.json,
+        // сохранение проходит (решение владельца, тикет 17)
+        var (saver, js, _) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"type":"User"}"""));
+
+        var outcome = await saver.SaveAsync(
+            Input(token: "new-pat", owner: "appsettings-owner", savedOwner: "old-owner",
+                tokenSaved: true, savedToken: "old-pat"));
+
+        Assert.Equal("old-owner", outcome.Owner);
+        Assert.Equal("old-owner", js.Storage["gymtracker.owner"]);
+        Assert.Equal("new-pat", js.Storage["gymtracker.token"]);
+    }
+
+    [Fact]
+    public async Task Save_WhitespaceVariantOfToken_TreatedAsUnchanged()
+    {
+        // токен, отличающийся от сохранённого только пробелами, — тот же токен:
+        // ветка смены токена не срабатывает, owner берётся из сохранённого
+        var (saver, js, _) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"sv"}"""));
+
+        var outcome = await saver.SaveAsync(
+            Input(token: "old-pat", owner: "old-owner", tokenSaved: true,
+                savedToken: " old-pat ", savedOwner: "old-owner"));
+
+        Assert.Equal("old-owner", outcome.Owner);
+        Assert.Equal("old-owner", js.Storage["gymtracker.owner"]);
+    }
+
+    [Fact]
+    public async Task Save_TokenChanged_NoOwnerAnywhere_ThrowsNotConfigured_NothingSaved()
+    {
+        // новый токен без login и сохранённого owner нет: ошибка сохранения,
+        // в TokenStore ничего не уходит (в т.ч. токен)
+        var (saver, js, _) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"type":"User"}"""));
+
+        await Assert.ThrowsAsync<GithubNotConfiguredException>(
+            () => saver.SaveAsync(
+                Input(owner: "", tokenSaved: true, savedToken: "old-pat")));
+
+        Assert.False(js.Storage.ContainsKey("gymtracker.token"));
+        Assert.False(js.Storage.ContainsKey("gymtracker.owner"));
     }
 
     [Fact]

@@ -2,7 +2,7 @@
 
 Labels: wayfinder:grilling
 Type: grilling
-Status: open
+Status: closed
 Blocked by: —
 AFK: нет (HITL — grilling, вопрос владельцу)
 
@@ -32,3 +32,15 @@ AFK: нет (HITL — grilling, вопрос владельцу)
 - `dotnet build src/GymTracker` — 0/0; `dotnet test` — зелёные (сейчас 218).
 
 Источник: ревью 2026-12-14 (находка P3)
+
+## Resolution (2026-12-14, grilling, 2 раунда)
+
+**Решение владельца: вариант 1 — смена токена переподставляет owner из login нового токена.**
+
+Раунд 1: вариант 1 (смена токена → owner из него), кнопки сброса (2) и «только тексты» (3) отклонены. Факт из кода, уточнивший выбор: вариант 3 неработоспособен и в чистом виде — обещание «owner подставится сам при следующем сохранении» ложно, сохранённый owner имеет приоритет и никогда не перезаписывается.
+
+Раунд 2: (а) при смене токена GET /user вернул пустой login — остаётся сохранённый owner, сохранение проходит; (б) логика — в `SettingsSaver`; (в) реализация в этой же сессии (тикет это допускает).
+
+Реализация: `SettingsSaveInput.SavedOwner` (owner из TokenStore, а не из поля — `LoadDefaultsAsync` подставляет дефолт из appsettings.json в пустое поле, fallback на значение поля давал бы обратный баг); `ResolveOwner(ownerInput, login, tokenChanged, savedOwner)`: tokenChanged && нет сохранённого → input → login; tokenChanged && сохранённый есть → login → savedOwner; тот же токен → savedOwner → login. Смена токена определяется сравнением после trim. Тексты: `SettingsSaver.cs` — ошибка без «укажите owner вручную»; README.md шаги 1 и 3 — владелец определяется из токена. Тесты: 4 новых + старый `Save_ManualOwner_KeptNotOverriddenByLogin` переформулирован (ручной ввод выживает только до первого сохранения — честное граничное поведение новой модели); 222 зелёных, build 0/0.
+
+Терминология: «owner» в GLOSSARY отсутствует — термин не менялся, правок глоссария нет (см. тикет 22).
