@@ -239,14 +239,46 @@ main {
     margin-top: 0.6rem;
 }
 
-.set-inputs .form-control {
+/* Пары «инпут + кнопки +/−» (тикет 08): поле и его степпер — одной колонкой,
+   две колонки делят ширину карточки; min-width: 0 — на 360 px ничего не вылезает */
+.set-field {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
 }
 
-.set-inputs .btn {
-    flex-shrink: 0;
-    white-space: nowrap;
+.set-field .form-control {
+    width: 100%;
+}
+
+.set-step {
+    display: flex;
+    gap: 0.35rem;
+}
+
+/* Крупные кнопки под пальцем (мин. 44 px по высоте), те же переменные — тёмная и светлая темы */
+.btn-step {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.4rem 0;
+    background-color: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.btn-step:active {
+    background-color: var(--border);
+}
+
+/* «+ Подход» — отдельной строкой под полями: кнопки +/− не тонули в общей строке */
+.set-add {
+    margin-top: 0.5rem;
 }
 
 .input-error {

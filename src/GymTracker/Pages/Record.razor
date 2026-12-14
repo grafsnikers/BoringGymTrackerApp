@@ -74,16 +74,36 @@ else
                 </div>
             }
 
+            @* Подсказка (тикет 07): у упражнения без подходов поля показывают
+               последний подход прошлой тренировки; «+ Подход» из пустых полей
+               записывает именно её числа *@
             <div class="set-inputs">
-                @* Подсказка (тикет 07): у упражнения без подходов поля показывают
-                   последний подход прошлой тренировки; «+ Подход» из пустых полей
-                   записывает именно её числа *@
-                <input type="text" inputmode="decimal" class="form-control" @bind="_inputs[index].Weight"
-                       data-weight="true" placeholder="@Hint(index).Weight" />
-                <input type="text" inputmode="numeric" class="form-control" @bind="_inputs[index].Reps"
-                       placeholder="@Hint(index).Reps" />
-                <button class="btn btn-primary" @onclick="@(() => AddSetAsync(exercise, index))">+ Подход</button>
+                <div class="set-field">
+                    @* oninput, а не onchange: «+»/«−» тапается сразу после ввода,
+                       а onchange приходит лишь с blur — кнопка взяла бы устаревший текст *@
+                    <input type="text" inputmode="decimal" class="form-control" @bind:event="oninput"
+                           @bind="_inputs[index].Weight" data-weight="true"
+                           placeholder="@Hint(index).Weight" />
+                    <div class="set-step">
+                        <button type="button" class="btn-step" aria-label="Вес: минус 1 кг"
+                                @onclick="@(() => StepWeight(index, -1))">−</button>
+                        <button type="button" class="btn-step" aria-label="Вес: плюс 1 кг"
+                                @onclick="@(() => StepWeight(index, 1))">+</button>
+                    </div>
+                </div>
+                <div class="set-field">
+                    <input type="text" inputmode="numeric" class="form-control" @bind:event="oninput"
+                           @bind="_inputs[index].Reps" placeholder="@Hint(index).Reps" />
+                    <div class="set-step">
+                        <button type="button" class="btn-step" aria-label="Повторы: минус 1"
+                                @onclick="@(() => StepReps(index, -1))">−</button>
+                        <button type="button" class="btn-step" aria-label="Повторы: плюс 1"
+                                @onclick="@(() => StepReps(index, 1))">+</button>
+                    </div>
+                </div>
             </div>
+            <button class="btn btn-primary btn-lg-block set-add"
+                    @onclick="@(() => AddSetAsync(exercise, index))">+ Подход</button>
         </div>
     }
 
@@ -273,13 +293,13 @@ else
             }
         }
 
-        if (!TryParseWeight(weightText, out var weight))
+        if (!SetStepper.TryParseWeight(weightText, out var weight))
         {
             _inputError = "Введите вес: число ≥ 0 (допускается запятая или точка как разделитель).";
             return;
         }
 
-        if (!TryParseReps(repsText, out var reps) || reps < 1)
+        if (!SetStepper.TryParseReps(repsText, out var reps) || reps < 1)
         {
             _inputError = "Введите число повторений ≥ 1.";
             return;
@@ -299,6 +319,49 @@ else
         // Возвращаем фокус на «Вес» именно этого упражнения (индекс —
         // порядок карточек на странице): если фокус уже там — клавиатура не уходит
         await FocusWeightAsync(exerciseIndex);
+    }
+
+    // Кнопки «+»/«−» (тикет 08): поправить значение поля на единицу. Шаг, границы
+    // и формат — в чистом SetStepper; здесь только база для пустого поля.
+    // Автосейв не дёргаем: в полях ещё не подхода — он появится по «+ Подход».
+    private void StepWeight(int exerciseIndex, int sign)
+    {
+        var inputs = _inputs[exerciseIndex];
+        var (baseWeight, _) = BaseValues(exerciseIndex);
+        var next = SetStepper.AdjustWeight(inputs.Weight, baseWeight, sign * SetStepper.WeightStep);
+        if (next is not null)
+        {
+            inputs.Weight = next;
+        }
+    }
+
+    private void StepReps(int exerciseIndex, int sign)
+    {
+        var inputs = _inputs[exerciseIndex];
+        var (_, baseReps) = BaseValues(exerciseIndex);
+        var next = SetStepper.AdjustReps(inputs.Reps, baseReps, sign * SetStepper.RepsStep);
+        if (next is not null)
+        {
+            inputs.Reps = next;
+        }
+    }
+
+    /// <summary>
+    /// База для «+»/«−» в пустом поле (решение тикета 08): текущее предзаполненное
+    /// значение — последний подход этого упражнения (тикет 06), а если подходов ещё
+    /// нет — подсказка прошлой тренировки (тикет 07); null — базы нет, кнопка no-op.
+    /// </summary>
+    private (decimal? Weight, int? Reps) BaseValues(int exerciseIndex)
+    {
+        var exercise = _workout.Exercises[exerciseIndex];
+        if (exercise.Sets.Count > 0)
+        {
+            var last = exercise.Sets[^1];
+            return (last.Weight, last.Reps);
+        }
+
+        var hint = ExerciseHistory.LastSetBefore(_history, exercise.Name, _workout.Date);
+        return hint is null ? (null, null) : (hint.Weight, hint.Reps);
     }
 
     private async Task FocusWeightAsync(int exerciseIndex, int exerciseCount = 0)
@@ -347,27 +410,6 @@ else
 
         await AddExerciseAsync();
     }
-
-    private static bool TryParseWeight(string text, out decimal weight)
-    {
-        weight = 0;
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return false;
-        }
-
-        var trimmed = text.Trim();
-        // «60,5» и «60.5» — обе формы принимаем (мобильная раскладка)
-        return (decimal.TryParse(trimmed, System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.CurrentCulture, out weight)
-                || decimal.TryParse(trimmed, System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture, out weight))
-            && weight >= 0;
-    }
-
-    private static bool TryParseReps(string text, out int reps) =>
-        int.TryParse(text.Trim(), System.Globalization.NumberStyles.Integer,
-            System.Globalization.CultureInfo.InvariantCulture, out reps);
 
     public async ValueTask DisposeAsync()
     {
