@@ -27,7 +27,7 @@ public class GitHubClientTests
         js.Storage["gymtracker.owner"] = Owner;
         js.Storage["gymtracker.repo"] = Repo;
         js.Storage["gymtracker.branch"] = "main";
-        return (new GitHubClient(http, new TokenStore(js)), handler, js);
+        return (new GitHubClient(http, new GitHubSettingsStore(js)), handler, js);
     }
 
     private static HttpResponseMessage JsonOk(string json) => FakeHttpHandler.Json(HttpStatusCode.OK, json);
@@ -452,7 +452,7 @@ public class GitHubClientTests
         js.Storage["gymtracker.token"] = Token;
         js.Storage["gymtracker.owner"] = Owner;
         js.Storage["gymtracker.repo"] = Repo;
-        var client = new GitHubClient(http, new TokenStore(js));
+        var client = new GitHubClient(http, new GitHubSettingsStore(js));
 
         await Assert.ThrowsAsync<GithubNetworkException>(() => client.ValidateTokenAsync());
     }

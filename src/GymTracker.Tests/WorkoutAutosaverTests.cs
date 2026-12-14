@@ -216,6 +216,15 @@ public class WorkoutAutosaverTests
     }
 
     [Fact]
+    public void DefaultDebounce_IsTwoSeconds()
+    {
+        // Тикет 19 (P7): «debounce 2 с» — требование тикета 03, а не деталь реализации.
+        // Механику таймера покрывают FastDebounce-тесты выше; здесь фиксируется
+        // именно дефолт, который получает прод без явного debounce.
+        Assert.Equal(TimeSpan.FromSeconds(2), WorkoutAutosaver.DefaultDebounce);
+    }
+
+    [Fact]
     public async Task Dispose_SwallowsSaveError()
     {
         var autosaver = new WorkoutAutosaver(

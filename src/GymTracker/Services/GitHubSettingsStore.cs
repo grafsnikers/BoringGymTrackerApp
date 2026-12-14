@@ -11,7 +11,7 @@ public sealed class GitHubCredentials
 
     public string Repo { get; set; } = string.Empty;
 
-    public string Branch { get; set; } = TokenStore.DefaultBranch;
+    public string Branch { get; set; } = GitHubSettingsStore.DefaultBranch;
 }
 
 /// <summary>
@@ -20,7 +20,7 @@ public sealed class GitHubCredentials
 /// Если localStorage недоступен (например, приватный режим), настройки
 /// просто не сохраняются между сессиями — приложение продолжает работать.
 /// </summary>
-public sealed class TokenStore
+public sealed class GitHubSettingsStore
 {
     public const string DefaultBranch = "main";
 
@@ -35,7 +35,7 @@ public sealed class TokenStore
 
     private readonly IJSRuntime _js;
 
-    public TokenStore(IJSRuntime js)
+    public GitHubSettingsStore(IJSRuntime js)
     {
         _js = js;
     }

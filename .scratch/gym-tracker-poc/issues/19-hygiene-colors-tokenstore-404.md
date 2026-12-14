@@ -2,7 +2,7 @@
 
 Labels: wayfinder:task
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 AFK: да
 
@@ -57,3 +57,14 @@ Inline-скрипт и манифест не могут использовать
 - map.md: результат тикета добавлен в «Decisions so far» (если выбран вариант «оставить имя TokenStore» и/или локализация blazor-error-ui), запись в «Открытые тикеты» очищена.
 
 Источник: ревью 2026-12-14 (находки S10, P6)
+
+## Resolution (2026-12-14, AFK-сессия wayfinder)
+
+Все четыре пункта закрыты; решений владельца не потребовалось (выбор a/«оставить» в п. 2 — механический, сделан агентом).
+
+1. **Цвета (S10) — вариант (a), тест.** Новый `src/GymTracker.Tests/ThemeColorSyncTests.cs`: парсит оба `--bg` из app.css (:root — тёмный, блок `html[data-theme="light"]` — светлый) и утверждает совпадение копий: index.html (meta `theme-color` = тёмный + ternary inline-скрипта `'<light>' : '<dark>'`) и manifest.webmanifest (`background_color`/`theme_color` = тёмный). Файлы читаются из директории проекта обходом от `AppContext.BaseDirectory` вверх — сеть и csproj не трогаются. Комментарии-синхронизаторы (b) не понадобились. `GithubApiException` без `sealed` — не тронут (по ревью — норма).
+2. **TokenStore (S10) — вариант (a), переименование.** `TokenStore` → `GitHubSettingsStore` (файл `Services/GitHubSettingsStore.cs`, git mv); обновлены все ссылки: Program.cs (DI), GitHubClient, SettingsSaver, AppSettings, Settings.razor, 4 тест-файла. Ключи localStorage (`gymtracker.token/owner/repo/branch/…`) и поведение не менялись — старые настройки пользователей переживают переименование. Имя теперь соответствует содержимому (token + owner/repo/branch).
+3. **Debounce (P7) — тест.** `WorkoutAutosaverTests.DefaultDebounce_IsTwoSeconds`: `WorkoutAutosaver.DefaultDebounce == TimeSpan.FromSeconds(2)`; механику таймера по-прежнему покрывают FastDebounce-тесты.
+4. **/not-found (P6) — по-русски.** «Страница не найдена» + пояснение + ссылка «На главную» (`/`); маршрут и layout не тронуты. **blazor-error-ui локализован** (правка компактная — в рамках «однострочной» оговорки тикета): «Произошла непредвиденная ошибка.» + «Перезагрузить».
+
+**Проверка:** `dotnet build src/GymTracker` — 0/0; `dotnet test` — 234/234 (231 + 3 новых: 2 цветовых + 1 debounce). Пункт 4 принят код-ревью (правка только текстовая; другие страницы не затронуты). По ходу написания тест сам поймал свою ошибку (Match.Value вместо Groups[1]) — фикстура живая.

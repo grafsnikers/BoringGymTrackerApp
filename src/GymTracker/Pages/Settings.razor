@@ -1,5 +1,5 @@
 @page "/settings"
-@inject TokenStore Tokens
+@inject GitHubSettingsStore Tokens
 @inject ThemeStore Themes
 @inject SettingsSaver SettingsSave
 @inject GitHubClient Github
@@ -95,7 +95,7 @@
 
     <div class="mb-3">
         <label class="form-label">Ветка</label>
-        <input class="form-control" @bind="_branch" placeholder="@Services.TokenStore.DefaultBranch" />
+        <input class="form-control" @bind="_branch" placeholder="@Services.GitHubSettingsStore.DefaultBranch" />
     </div>
 
     <button class="btn btn-primary btn-lg-block" disabled="@_busy" @onclick="SaveAndValidateAsync">
@@ -123,7 +123,7 @@
     private string _savedOwner = string.Empty;
     private string _owner = string.Empty;
     private string _repo = string.Empty;
-    private string _branch = Services.TokenStore.DefaultBranch;
+    private string _branch = Services.GitHubSettingsStore.DefaultBranch;
     private bool _isLight;
     private string? _error;
     private string? _success;
@@ -142,14 +142,14 @@
         _savedToken = credentials.Token;
         _tokenSaved = !string.IsNullOrWhiteSpace(credentials.Token);
         _tokenMasked = MaskToken(_savedToken);
-        // owner из TokenStore запоминается отдельно: при смене токена SettingsSaver
+        // owner из GitHubSettingsStore запоминается отдельно: при смене токена SettingsSaver
         // переподставляет owner из login нового токена, а при пустом login —
         // оставляет именно сохранённый (не значение поля, которое LoadDefaultsAsync
         // мог уже подставить из appsettings.json) — тикет 17-owner-deadend-unblock
         _savedOwner = credentials.Owner;
         _owner = credentials.Owner;
         _repo = credentials.Repo;
-        _branch = Services.TokenStore.NormalizeBranch(credentials.Branch);
+        _branch = Services.GitHubSettingsStore.NormalizeBranch(credentials.Branch);
 
         await LoadDefaultsAsync();
         _loaded = true;

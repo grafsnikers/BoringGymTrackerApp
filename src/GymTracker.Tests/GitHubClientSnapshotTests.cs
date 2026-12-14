@@ -32,7 +32,7 @@ public class GitHubClientSnapshotTests
         js.Storage["gymtracker.owner"] = Owner;
         js.Storage["gymtracker.repo"] = Repo;
         js.Storage["gymtracker.branch"] = "main";
-        return (new GitHubClient(http, new TokenStore(js)), handler, js);
+        return (new GitHubClient(http, new GitHubSettingsStore(js)), handler, js);
     }
 
     private static HttpResponseMessage JsonOk(string json) => FakeHttpHandler.Json(HttpStatusCode.OK, json);

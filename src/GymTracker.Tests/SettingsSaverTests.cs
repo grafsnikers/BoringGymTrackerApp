@@ -20,7 +20,7 @@ public class SettingsSaverTests
         var handler = new FakeHttpHandler(responders);
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
         var js = new FakeJsRuntime();
-        var tokens = new TokenStore(js);
+        var tokens = new GitHubSettingsStore(js);
         var github = new GitHubClient(http, tokens);
         return (new SettingsSaver(github, tokens), js, handler);
     }
@@ -88,7 +88,7 @@ public class SettingsSaverTests
 
         // новый клиент поверх того же localStorage и того же фейкового транспорта
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
-        var githubAfterSave = new GitHubClient(http, new TokenStore(js));
+        var githubAfterSave = new GitHubClient(http, new GitHubSettingsStore(js));
         await githubAfterSave.ListWorkoutsAsync();
 
         var contentsRequest = handler.Requests[^1];
@@ -204,7 +204,7 @@ public class SettingsSaverTests
     public async Task Save_TokenChanged_NoOwnerAnywhere_ThrowsNotConfigured_NothingSaved()
     {
         // новый токен без login и сохранённого owner нет: ошибка сохранения,
-        // в TokenStore ничего не уходит (в т.ч. токен)
+        // в GitHubSettingsStore ничего не уходит (в т.ч. токен)
         var (saver, js, _) = Create(
             _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"type":"User"}"""));
 
@@ -224,8 +224,8 @@ public class SettingsSaverTests
 
         var outcome = await saver.SaveAsync(Input(branch: ""));
 
-        Assert.Equal(TokenStore.DefaultBranch, outcome.Branch);
-        Assert.Equal(TokenStore.DefaultBranch, js.Storage["gymtracker.branch"]);
+        Assert.Equal(GitHubSettingsStore.DefaultBranch, outcome.Branch);
+        Assert.Equal(GitHubSettingsStore.DefaultBranch, js.Storage["gymtracker.branch"]);
     }
 
     // ---- Проверка репозитория перед сохранением (тикет 18) ----
@@ -244,11 +244,11 @@ public class SettingsSaverTests
         Assert.Equal("sv", outcome.Login);
         Assert.Equal("sv", outcome.Owner);
         Assert.Equal("gym", outcome.Repo);
-        Assert.Equal(TokenStore.DefaultBranch, outcome.Branch);
+        Assert.Equal(GitHubSettingsStore.DefaultBranch, outcome.Branch);
         Assert.Equal(Token, js.Storage["gymtracker.token"]);
         Assert.Equal("sv", js.Storage["gymtracker.owner"]);
         Assert.Equal("gym", js.Storage["gymtracker.repo"]);
-        Assert.Equal(TokenStore.DefaultBranch, js.Storage["gymtracker.branch"]);
+        Assert.Equal(GitHubSettingsStore.DefaultBranch, js.Storage["gymtracker.branch"]);
 
         Assert.Equal("https://api.github.com/repos/sv/gym", handler.Requests[1].RequestUri!.ToString());
         Assert.Equal("Bearer tok", handler.Requests[1].Headers.Authorization?.ToString());
@@ -257,7 +257,7 @@ public class SettingsSaverTests
     [Fact]
     public async Task Save_Repository404_ThrowsNotFound_NothingSaved()
     {
-        // репозитория нет либо токену нет доступа: ошибка — и в TokenStore
+        // репозитория нет либо токену нет доступа: ошибка — и в GitHubSettingsStore
         // не уходит ни токен, ни owner/repo/branch (как при неверном токене)
         var (saver, js, handler) = Create(
             _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"sv"}"""),

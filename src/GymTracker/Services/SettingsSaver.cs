@@ -10,7 +10,7 @@ public sealed record SettingsSaveInput(
     string? RepoInput,
     string? BranchInput);
 
-/// <summary>Результат сохранения: значения, ушедшие в TokenStore.</summary>
+/// <summary>Результат сохранения: значения, ушедшие в GitHubSettingsStore.</summary>
 public sealed record SettingsSaveOutcome(string Login, string Owner, string Repo, string Branch);
 
 /// <summary>
@@ -21,11 +21,11 @@ public sealed record SettingsSaveOutcome(string Login, string Owner, string Repo
 /// owner в UI disabled). Смена токена переподставляет owner из login
 /// нового токена (GET /user); при пустом login остаётся сохранённый owner;
 /// при первом сохранении — введённое значение поля или login (тикет 10).
-/// Перед записью в TokenStore репозиторий проверяется запросом GET /repos/{owner}/{repo}
+/// Перед записью в GitHubSettingsStore репозиторий проверяется запросом GET /repos/{owner}/{repo}
 /// (тикет 18): при 404 или неверном repo ничего не сохраняется — иначе опечатка
 /// в имени репозитория выглядела бы как «тренировок пока нет».
 /// </summary>
-public sealed class SettingsSaver(GitHubClient github, TokenStore tokens)
+public sealed class SettingsSaver(GitHubClient github, GitHubSettingsStore tokens)
 {
     /// <summary>Токен для операции: введённый в поле, иначе сохранённый; trim.</summary>
     public static string ResolveToken(string? tokenInput, string? savedToken) =>
@@ -61,9 +61,9 @@ public sealed class SettingsSaver(GitHubClient github, TokenStore tokens)
         }
 
         var repo = input.RepoInput?.Trim() ?? string.Empty;
-        var branch = TokenStore.NormalizeBranch(input.BranchInput);
+        var branch = GitHubSettingsStore.NormalizeBranch(input.BranchInput);
 
-        // репозиторий проверяется до записи в TokenStore (тикет 18): при 404
+        // репозиторий проверяется до записи в GitHubSettingsStore (тикет 18): при 404
         // (репозитория нет либо токену нет доступа) не сохраняется ничего —
         // ни токен, ни owner/repo/branch. Пустой repo — та же ошибка
         // «Репозиторий не задан…», что и при чтении настроек, и запрос не уходит.

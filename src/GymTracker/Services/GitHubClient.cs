@@ -8,7 +8,7 @@ namespace GymTracker.Services;
 
 /// <summary>
 /// Единый клиент GitHub API для GymTracker (Contents API поверх REST).
-/// Токен и настройки репозитория берутся из <see cref="TokenStore"/> перед
+/// Токен и настройки репозитория берутся из <see cref="GitHubSettingsStore"/> перед
 /// каждым запросом; весь HTTP — через внедренный HttpClient
 /// (BaseAddress = https://api.github.com/), что позволяет подменять
 /// HttpMessageHandler в юнит-тестах.
@@ -43,7 +43,7 @@ public sealed class GitHubClient
         "Проверьте название репозитория и права токена.";
 
     private readonly HttpClient _http;
-    private readonly TokenStore _tokens;
+    private readonly GitHubSettingsStore _tokens;
 
     private IReadOnlyList<Workout>? _cache;
     private DateTimeOffset _cacheExpiresUtc;
@@ -60,7 +60,7 @@ public sealed class GitHubClient
     /// </summary>
     internal Task? LastRebuildTask { get; private set; }
 
-    public GitHubClient(HttpClient http, TokenStore tokens)
+    public GitHubClient(HttpClient http, GitHubSettingsStore tokens)
     {
         _http = http;
         _tokens = tokens;

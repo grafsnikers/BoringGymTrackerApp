@@ -12,5 +12,5 @@ public sealed class GitHubSection
 
     public string Repo { get; set; } = string.Empty;
 
-    public string Branch { get; set; } = TokenStore.DefaultBranch;
+    public string Branch { get; set; } = GitHubSettingsStore.DefaultBranch;
 }
