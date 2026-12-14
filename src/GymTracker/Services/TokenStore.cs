@@ -24,6 +24,10 @@ public sealed class TokenStore
 {
     public const string DefaultBranch = "main";
 
+    /// <summary>Ветка из ввода пользователя: trim, пусто/пробелы — main.</summary>
+    public static string NormalizeBranch(string? branch) =>
+        string.IsNullOrWhiteSpace(branch) ? DefaultBranch : branch.Trim();
+
     private const string TokenKey = "gymtracker.token";
     private const string OwnerKey = "gymtracker.owner";
     private const string RepoKey = "gymtracker.repo";
@@ -70,7 +74,7 @@ public sealed class TokenStore
             Token = await GetTokenAsync() ?? string.Empty,
             Owner = owner ?? string.Empty,
             Repo = repo ?? string.Empty,
-            Branch = branch ?? DefaultBranch,
+            Branch = NormalizeBranch(branch),
         };
     }
 

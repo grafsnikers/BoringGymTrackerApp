@@ -47,21 +47,32 @@ public class SettingsSaverTests
     }
 
     [Fact]
+    public async Task Save_EmptyOwnerAndEmptyLogin_ThrowsNotConfigured()
+    {
+        // GET /user без поля login: определить owner нечем — ошибка,
+        // а не тихое сохранение пустого owner (иначе запросы упадут позже)
+        var (saver, js, _) = Create(
+            _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"type":"User"}"""));
+
+        await Assert.ThrowsAsync<GithubNotConfiguredException>(
+            () => saver.SaveAsync(Input()));
+        Assert.False(js.Storage.ContainsKey("gymtracker.owner")); // ничего не сохранено
+    }
+
+    [Fact]
     public async Task Save_EmptyOwner_ThenListWorkouts_RequestsUseLoginOwner()
     {
         // после сохранения с пустым owner запросы на других экранах уходят
         // в repos/<login>/...: новый клиент читает тот же localStorage
-        var handler = new FakeHttpHandler(
+        var (saver, js, handler) = Create(
             _ => FakeHttpHandler.Json(HttpStatusCode.OK, """{"login":"sv"}"""),
             _ => FakeHttpHandler.Json(HttpStatusCode.OK, "[]"));
-        var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
-        var js = new FakeJsRuntime();
-        var tokens = new TokenStore(js);
-        var saver = new SettingsSaver(new GitHubClient(http, tokens), tokens);
 
         await saver.SaveAsync(Input());
 
-        var githubAfterSave = new GitHubClient(http, tokens);
+        // новый клиент поверх того же localStorage и того же фейкового транспорта
+        var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
+        var githubAfterSave = new GitHubClient(http, new TokenStore(js));
         await githubAfterSave.ListWorkoutsAsync();
 
         var contentsRequest = handler.Requests[^1];

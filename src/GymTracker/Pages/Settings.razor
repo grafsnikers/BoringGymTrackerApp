@@ -49,10 +49,8 @@
 
     <div class="mb-3">
         <label class="form-label">Владелец репозитория (owner)</label>
-        <input class="form-control" @bind="_owner" placeholder="login или организация" />
-        <div class="form-text text-muted">
-            Если пусто — определится по токену (login пользователя GitHub).
-        </div>
+        <input class="form-control" @bind="_owner"
+               placeholder="login или организация; пусто — login определится из токена автоматически" />
     </div>
 
     <div class="mb-3">
@@ -104,9 +102,7 @@
         _tokenMasked = MaskToken(_savedToken);
         _owner = credentials.Owner;
         _repo = credentials.Repo;
-        _branch = string.IsNullOrWhiteSpace(credentials.Branch)
-            ? Services.TokenStore.DefaultBranch
-            : credentials.Branch;
+        _branch = Services.TokenStore.NormalizeBranch(credentials.Branch);
 
         await LoadDefaultsAsync();
         _loaded = true;
@@ -166,15 +162,8 @@
                 ? "Токен проверен и сохранён."
                 : $"Токен проверен и сохранён. Пользователь GitHub: {outcome.Login}.";
         }
-        catch (GithubNotConfiguredException ex)
-        {
-            _error = ex.Message;
-        }
-        catch (GithubApiException ex)
-        {
-            _error = ex.Message;
-        }
-        catch (GithubNetworkException ex)
+        catch (Exception ex) when (ex is GithubNotConfiguredException or GithubApiException
+            or GithubNetworkException)
         {
             _error = ex.Message;
         }

@@ -38,10 +38,17 @@ public sealed class SettingsSaver(GitHubClient github, TokenStore tokens)
         var login = await github.ValidateTokenAsync(tokenToUse);
 
         var owner = ResolveOwner(input.OwnerInput, login);
+        if (owner.Length == 0)
+        {
+            // поле owner пустое и login из GET /user не пришёл: определить
+            // владельца нечем — ошибка сохранения, а не пустой owner в хранилище
+            throw new GithubNotConfiguredException(
+                "Не удалось определить владельца репозитория по токену (GET /user не вернул login). " +
+                "Укажите owner вручную на экране «Настройки».");
+        }
+
         var repo = input.RepoInput?.Trim() ?? string.Empty;
-        var branch = string.IsNullOrWhiteSpace(input.BranchInput)
-            ? TokenStore.DefaultBranch
-            : input.BranchInput.Trim();
+        var branch = TokenStore.NormalizeBranch(input.BranchInput);
 
         await tokens.SetTokenAsync(tokenToUse);
         await tokens.SetOwnerAsync(owner);
