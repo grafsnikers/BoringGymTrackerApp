@@ -55,7 +55,13 @@ Labels: wayfinder:map
 
 <!-- не «решения»: это нарезанные задачи со статусом open; карта — только указатель на issues/ -->
 
-(нет — все тикеты закрыты; карта может считаться доведённой до Destination)
+- [PWA-манифест и полноэкранный режим на /record — оставить или откатить?](issues/16-pwa-fullscreen-keep-or-revert.md) (grilling): фичи из коммитов 2783e9d/731ba6d не покрыты тикетами и картой — решение владельца: оставить (записать в «Decisions so far») или откатить.
+- [Неверный owner — тупик](issues/17-owner-deadend-unblock.md) (grilling): поле owner disabled (тикет 10), ранее сохранённый неверный owner нечем исправить; два текста всё ещё советуют «укажите owner вручную» — как разблокировать и починить тексты.
+- [Пустой и неверный репозиторий неразличимы](issues/18-empty-repo-vs-wrong-repo.md) (grilling): 404 при листинге `data/` = «нет тренировок» как для пустого репо, так и для опечатки в имени — что показывать в UI.
+- [Гигиена: копии цветов темы, имя TokenStore, 404-страница](issues/19-hygiene-colors-tokenstore-404.md) (task, AFK): защита от рассинхрона hex-цветов (тест или комментарии), решение по имени TokenStore, тест debounce 2 с, русификация /not-found.
+- [Устранение дублей: Pluralize, PUT-ретрай, Clone, localStorage, загрузочная обвязка](issues/20-dedup-refactor.md) (task, AFK): пять подтверждённых дублей (S1–S5) — каждый в один дом логики, поведение не менять.
+- [Инкапсуляция ExerciseSuggestion и типизация data clumps](issues/21-suggestion-encapsulation-and-typing.md) (task, AFK): спрятать Score/WinningDice/CatalogIndex/TextFields за suggestion, типизировать SettingsSaveInput/тему/пары _inputs[i].
+- [Устаревшая документация и комментарии: README, ExerciseCatalog, терминология](issues/22-stale-docs-and-comments.md) (task, AFK): README против CLAUDE.md по запуску, stale-комментарий ExerciseCatalog про EnglishName, терминология GLOSSARY, опечатка.
 
 Идеи в запасе (не в очереди, владелец вернётся позже):
 
