@@ -292,7 +292,7 @@ public class ExerciseNameSuggestTests
         // мышечного яруса нет
         var suggestions = ExerciseNameSuggest.Suggest(Orphans, "жим");
 
-        var orphan = Assert.Single(suggestions.Where(s => s.Origin == ExerciseSuggestionOrigin.History));
+        var orphan = Assert.Single(suggestions, s => s.Origin == ExerciseSuggestionOrigin.History);
         Assert.Equal("жим дома", orphan.Display);
         Assert.Equal(5, orphan.SetCount);
         Assert.Equal(int.MaxValue, orphan.CatalogIndex);
@@ -435,7 +435,7 @@ public class ExerciseNameSuggestTests
         var candidates = ExerciseHistory.ListExercises(workouts);
 
         var suggestions = ExerciseNameSuggest.Suggest(candidates, "жим леха");
-        var merged = Assert.Single(suggestions.Where(s => s.CatalogIndex == 0));
+        var merged = Assert.Single(suggestions, s => s.CatalogIndex == 0);
         Assert.Equal("Жим штанги лежа", merged.Display); // канон каталога
         Assert.Equal(3, merged.SetCount);
         Assert.Equal(ExerciseSuggestionOrigin.Merged, merged.Origin);
