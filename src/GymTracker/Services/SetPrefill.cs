@@ -4,12 +4,12 @@ using GymTracker.Models;
 namespace GymTracker.Services;
 
 /// <summary>
-/// Чистая логика предзаполнения полей ввода на /record после добавления
-/// подхода (тикет 06): поля сразу получают вес и повторения последнего
-/// добавленного подхода — следующий подход добавляется тапом «+ Подход»
-/// без ввода. Формат веса зависит от культуры (параметр или CurrentCulture
-/// по умолчанию — поведение не зависит от того, как написан вызывающий код);
-/// повторения — целое, культура им не нужна.
+/// Чистая логика предзаполнения полей ввода на /record (тикет 06): поля
+/// ввода упражнения сразу получают вес и повторения последнего добавленного
+/// именно ЭТОГО упражнения подхода — следующий подход добавляется тапом
+/// «+ Подход» без ввода, поля других упражнений не затрагиваются.
+/// Формат веса зависит от культуры (параметр или CurrentCulture по умолчанию —
+/// поведение не зависит от локали машины); повторения — целое, культура им не нужна.
 /// </summary>
 public static class SetPrefill
 {
@@ -30,10 +30,15 @@ public static class SetPrefill
     public static string RepsText(int reps) => reps.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Последний добавленный подход тренировки: последний подход последнего
-    /// упражнения, где подходы есть (упражнения без подходов пропускаются).
-    /// Null — если подходов нет ни у одного упражнения.
+    /// Тексты полей ввода упражнения: его последний подход (если подходы есть)
+    /// или пустые строки — у упражнения без подходов предзаполнять нечем
+    /// (решение 3 тикета 06).
     /// </summary>
-    public static WorkoutSet? LastAddedSet(Workout workout) =>
-        workout.Exercises.LastOrDefault(e => e.Sets.Count > 0)?.Sets[^1];
+    public static (string Weight, string Reps) InputTexts(Exercise exercise, CultureInfo? culture = null)
+    {
+        var sets = exercise.Sets;
+        return sets.Count > 0
+            ? (WeightText(sets[^1].Weight, culture), RepsText(sets[^1].Reps))
+            : (string.Empty, string.Empty);
+    }
 }

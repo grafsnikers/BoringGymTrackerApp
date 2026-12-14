@@ -75,9 +75,9 @@ else
             }
 
             <div class="set-inputs">
-                <input type="text" inputmode="decimal" class="form-control" @bind="_weight"
+                <input type="text" inputmode="decimal" class="form-control" @bind="_inputs[index].Weight"
                        data-weight="true" placeholder="Вес, кг" />
-                <input type="text" inputmode="numeric" class="form-control" @bind="_reps"
+                <input type="text" inputmode="numeric" class="form-control" @bind="_inputs[index].Reps"
                        placeholder="Повторы" />
                 <button class="btn btn-primary" @onclick="@(() => AddSetAsync(exercise, index))">+ Подход</button>
             </div>
@@ -114,9 +114,18 @@ else
     private bool _retryBusy;
 
     private string _exerciseName = string.Empty;
-    private string _weight = string.Empty;
-    private string _reps = string.Empty;
     private string? _inputError;
+
+    // Поля ввода подхода — ОТДЕЛЬНЫЕ для каждого упражнения: _inputs[i]
+    // соответствует _workout.Exercises[i]. Списки добавляются синхронно,
+    // упражнения не удаляются — индексы не разъезжаются.
+    private readonly List<SetInputs> _inputs = new();
+
+    private sealed class SetInputs
+    {
+        public string Weight { get; set; } = string.Empty;
+        public string Reps { get; set; } = string.Empty;
+    }
 
     protected override void OnInitialized()
     {
@@ -136,6 +145,7 @@ else
             {
                 _workout.Date = today.Date;
                 _workout.Exercises.Clear();
+                _inputs.Clear();
                 foreach (var exercise in today.Exercises)
                 {
                     _workout.Exercises.Add(new Exercise
@@ -145,16 +155,12 @@ else
                             .Select(s => new WorkoutSet { Weight = s.Weight, Reps = s.Reps })
                             .ToList(),
                     });
-                }
 
-                // Предзаполнение (тикет 06): поля получают числа последнего
-                // добавленного подхода этой же тренировки — в том числе того,
-                // который был добавлен до перезагрузки страницы
-                var lastSet = SetPrefill.LastAddedSet(_workout);
-                if (lastSet is not null)
-                {
-                    _weight = SetPrefill.WeightText(lastSet.Weight);
-                    _reps = SetPrefill.RepsText(lastSet.Reps);
+                    // Предзаполнение (тикет 06): поля упражнения получают его
+                    // последний подход — в том числе записанный до перезагрузки
+                    // страницы; у упражнения без подходов поля остаются пустыми
+                    var texts = SetPrefill.InputTexts(exercise);
+                    _inputs.Add(new SetInputs { Weight = texts.Weight, Reps = texts.Reps });
                 }
             }
         }
@@ -200,11 +206,9 @@ else
         _workout.Exercises.Add(new Exercise { Name = name });
         _exerciseName = string.Empty;
 
-        // У нового упражнения ещё нет подходов — предзаполнять нечем, поля
-        // остаются пустыми (решение тикета 06); заодно защита от случайного
-        // «+ Подход» числами предыдущего упражнения
-        _weight = string.Empty;
-        _reps = string.Empty;
+        // У нового упражнения свои пустые поля ввода: подходов ещё нет —
+        // предзаполнять нечем (решение тикета 06)
+        _inputs.Add(new SetInputs());
         _autosaver.NotifyChanged(_workout);
 
         // Новое упражнение — в конце списка, фокус на его поле «Вес»
@@ -214,14 +218,15 @@ else
     private async Task AddSetAsync(Exercise exercise, int exerciseIndex)
     {
         _inputError = null;
+        var inputs = _inputs[exerciseIndex]; // поля ввода именно этого упражнения
 
-        if (!TryParseWeight(_weight, out var weight))
+        if (!TryParseWeight(inputs.Weight, out var weight))
         {
             _inputError = "Введите вес: число ≥ 0 (допускается запятая или точка как разделитель).";
             return;
         }
 
-        if (!TryParseReps(_reps, out var reps) || reps < 1)
+        if (!TryParseReps(inputs.Reps, out var reps) || reps < 1)
         {
             _inputError = "Введите число повторений ≥ 1.";
             return;
@@ -229,11 +234,13 @@ else
 
         exercise.Sets.Add(new WorkoutSet { Weight = weight, Reps = reps });
 
-        // Предзаполнение (тикет 06): поля сразу содержат числа добавленного
-        // подхода — следующий подход добавляется тапом «+ Подход» без ввода.
+        // Предзаполнение (тикет 06): поля ЭТОГО упражнения сразу содержат
+        // числа добавленного подхода — следующий подход добавляется тапом
+        // «+ Подход» без ввода; поля других упражнений не затрагиваются.
         // Формат сохраняется: целое — «60», дробное — «60,5».
-        _weight = SetPrefill.WeightText(weight);
-        _reps = SetPrefill.RepsText(reps);
+        var texts = SetPrefill.InputTexts(exercise);
+        inputs.Weight = texts.Weight;
+        inputs.Reps = texts.Reps;
         _autosaver.NotifyChanged(_workout);
 
         // Возвращаем фокус на «Вес» именно этого упражнения (индекс —

@@ -53,40 +53,29 @@ public class SetPrefillTests
     }
 
     [Fact]
-    public void LastAddedSet_EmptyWorkout_ReturnsNull()
+    public void InputTexts_ExerciseWithSets_ReturnsLastSetFormatted()
     {
-        Assert.Null(SetPrefill.LastAddedSet(new Workout()));
-    }
-
-    [Fact]
-    public void LastAddedSet_WorkoutWithoutSets_ReturnsNull()
-    {
-        // упражнения без подходов «не крадут» последний добавленный подход
-        var workout = new Workout { Exercises = { new Exercise { Name = "жим лежа" } } };
-        Assert.Null(SetPrefill.LastAddedSet(workout));
-    }
-
-    [Fact]
-    public void LastAddedSet_ReturnsLastSetOfLastExerciseWithSets()
-    {
-        var workout = new Workout
+        // поля упражнения предзаполняются его ПОСЛЕДНИМ подходом (тикет 06):
+        // 60×8, затем 60,5×5 → в полях «60,5» и «5»
+        var exercise = new Exercise
         {
-            Exercises =
-            {
-                new Exercise { Name = "жим лежа", Sets = { new WorkoutSet { Weight = 60m, Reps = 8 } } },
-                new Exercise { Name = "присед" }, // без подходов — пропускается
-                new Exercise
-                {
-                    Name = "тяга",
-                    Sets = { new WorkoutSet { Weight = 80m, Reps = 5 }, new WorkoutSet { Weight = 80m, Reps = 3 } },
-                },
-            },
+            Name = "жим лежа",
+            Sets = { new WorkoutSet { Weight = 60m, Reps = 8 }, new WorkoutSet { Weight = 60.5m, Reps = 5 } },
         };
 
-        // последний добавленный подход — последний подход последнего упражнения с подходами
-        var last = SetPrefill.LastAddedSet(workout);
-        Assert.NotNull(last);
-        Assert.Equal(80m, last!.Weight);
-        Assert.Equal(3, last.Reps);
+        var texts = SetPrefill.InputTexts(exercise, Ru);
+        Assert.Equal("60,5", texts.Weight);
+        Assert.Equal("5", texts.Reps);
+    }
+
+    [Fact]
+    public void InputTexts_ExerciseWithoutSets_ReturnsEmptyTexts()
+    {
+        // у упражнения без подходов предзаполнять нечем — поля пустые (решение 3 тикета 06)
+        var exercise = new Exercise { Name = "жим лежа" };
+
+        var texts = SetPrefill.InputTexts(exercise, Ru);
+        Assert.Equal(string.Empty, texts.Weight);
+        Assert.Equal(string.Empty, texts.Reps);
     }
 }
