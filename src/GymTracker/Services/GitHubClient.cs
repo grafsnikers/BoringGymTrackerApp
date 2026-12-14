@@ -56,7 +56,52 @@ public sealed class GitHubClient
     /// <summary>Проверить конкретный токен (вводится в форме Настроек до сохранения). GET /user.</summary>
     public Task<string> ValidateTokenAsync(string token) => ValidateTokenCoreAsync(token);
 
-    private async Task<string> ValidateTokenCoreAsync(string? tokenOverride)
+    /// <summary>
+    /// Список репозиториев, доступных токену: GET user/repos?per_page=100&affiliation=owner.
+    /// Fine-grained PAT со списком конкретных репозиториев вернёт ровно они;
+    /// All-access — все репозитории аккаунта (фильтр не делаем: POC).
+    /// Возвращает имена репозиториев без owner (тикет 11-repo-picker):
+    /// owner определяется из токена (тикет 10-owner-from-token).
+    /// </summary>
+    public Task<IReadOnlyList<string>> ListReposAsync() => ListReposCoreAsync(null);
+
+    /// <summary>Список репозиториев конкретным токеном (введённым в форме, ещё не сохранённым).</summary>
+    public Task<IReadOnlyList<string>> ListReposAsync(string token) => ListReposCoreAsync(token);
+
+    private async Task<IReadOnlyList<string>> ListReposCoreAsync(string? tokenOverride)
+    {
+        var token = await ResolveTokenAsync(tokenOverride);
+
+        using var request = CreateRequest(
+            HttpMethod.Get, "user/repos?per_page=100&affiliation=owner", token);
+        using var response = await SendAsync(request);
+        await EnsureSuccessAsync(response);
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new GithubApiException(
+                "Неожиданный ответ GitHub: список репозиториев не является массивом.",
+                (int)response.StatusCode);
+        }
+
+        var repos = new List<string>();
+        foreach (var element in document.RootElement.EnumerateArray())
+        {
+            var name = element.TryGetProperty("name", out var nameElement)
+                ? nameElement.GetString()
+                : null;
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                repos.Add(name!);
+            }
+        }
+
+        return repos;
+    }
+
+    /// <summary>Токен для запроса: переданный или сохранённый; нет ни того ни другого — ошибка конфигурации.</summary>
+    private async Task<string> ResolveTokenAsync(string? tokenOverride)
     {
         var token = tokenOverride ?? await _tokens.GetTokenAsync();
         if (string.IsNullOrWhiteSpace(token))
@@ -64,6 +109,13 @@ public sealed class GitHubClient
             throw new GithubNotConfiguredException(
                 "Токен GitHub не задан. Введите fine-grained PAT на экране «Настройки».");
         }
+
+        return token.Trim();
+    }
+
+    private async Task<string> ValidateTokenCoreAsync(string? tokenOverride)
+    {
+        var token = await ResolveTokenAsync(tokenOverride);
 
         using var request = CreateRequest(HttpMethod.Get, "user", token);
         using var response = await SendAsync(request);

@@ -2,6 +2,7 @@
 @inject TokenStore Tokens
 @inject ThemeStore Themes
 @inject SettingsSaver SettingsSave
+@inject GitHubClient Github
 @inject HttpClient Http
 
 <PageTitle>Настройки</PageTitle>
@@ -55,7 +56,39 @@
 
     <div class="mb-3">
         <label class="form-label">Репозиторий</label>
-        <input class="form-control" @bind="_repo" placeholder="имя приватного репо" />
+
+        @if (_repoLoading)
+        {
+            <div class="form-text text-muted">Загружаю список репозиториев...</div>
+        }
+
+        @if (!_repoManual && _repos.Count > 0 && !_repoLoading)
+        {
+            <select class="form-control" @bind="_repo">
+                @foreach (var repo in _repos)
+                {
+                    <option value="@repo">@repo</option>
+                }
+            </select>
+            <button type="button" class="btn btn-link px-0" @onclick="EnterRepoManually">
+                ввести репозиторий вручную
+            </button>
+        }
+        else
+        {
+            <input class="form-control" @bind="_repo" placeholder="имя приватного репо" />
+            @if (!_repoLoading)
+            {
+                <button type="button" class="btn btn-link px-0" @onclick="LoadReposAsync">
+                    загрузить список репозиториев
+                </button>
+            }
+        }
+
+        @if (!string.IsNullOrEmpty(_repoListMessage))
+        {
+            <div class="form-text" style="color: var(--danger);">@_repoListMessage</div>
+        }
     </div>
 
     <div class="mb-3">
@@ -92,6 +125,12 @@
     private string? _error;
     private string? _success;
 
+    // репо-пикер (тикет 11-repo-picker): список по токену, fallback на ручной ввод
+    private IReadOnlyList<string> _repos = Array.Empty<string>();
+    private bool _repoLoading;
+    private bool _repoManual;
+    private string? _repoListMessage;
+
     protected override async Task OnInitializedAsync()
     {
         _isLight = await Themes.GetAsync() == ThemeStore.Light;
@@ -106,6 +145,57 @@
 
         await LoadDefaultsAsync();
         _loaded = true;
+
+        // автозагрузка списка репозиториев по сохранённому токену (меньше действий)
+        if (_tokenSaved)
+        {
+            await LoadReposAsync();
+        }
+    }
+
+    private void EnterRepoManually() => _repoManual = true;
+
+    /// <summary>
+    /// Загрузить список репозиториев по токену (введённому или сохранённому).
+    /// Ошибка (токен невалиден / нет сети) или пустой список — не блокируем
+    /// сохранение: переключаемся на ручной ввод репозитория и показываем причину.
+    /// </summary>
+    private async Task LoadReposAsync()
+    {
+        var token = !string.IsNullOrWhiteSpace(_token) ? _token.Trim() : _savedToken;
+        if (token.Length == 0)
+        {
+            _repoManual = true;
+            _repoListMessage = "Введите токен, чтобы загрузить список репозиториев.";
+            return;
+        }
+
+        _repoLoading = true;
+        _repoListMessage = null;
+        try
+        {
+            var repos = await Github.ListReposAsync(token);
+            _repos = repos;
+            _repoManual = repos.Count == 0;
+            if (repos.Count == 0)
+            {
+                _repoListMessage = RepoPicker.EmptyListMessage;
+            }
+            else
+            {
+                _repo = RepoPicker.DefaultSelection(repos, _repo) ?? _repo;
+            }
+        }
+        catch (Exception ex) when (ex is GithubApiException or GithubNetworkException
+            or GithubNotConfiguredException)
+        {
+            _repoManual = true;
+            _repoListMessage = ex.Message;
+        }
+        finally
+        {
+            _repoLoading = false;
+        }
     }
 
     /// <summary>Значения по умолчанию из wwwroot/appsettings.json (если в настройках пусто).</summary>
@@ -161,6 +251,9 @@
             _success = string.IsNullOrEmpty(outcome.Login)
                 ? "Токен проверен и сохранён."
                 : $"Токен проверен и сохранён. Пользователь GitHub: {outcome.Login}.";
+
+            // токен проверен — автозагружаем список репозиториев по нему
+            await LoadReposAsync();
         }
         catch (Exception ex) when (ex is GithubNotConfiguredException or GithubApiException
             or GithubNetworkException)
