@@ -4,8 +4,10 @@ using Xunit;
 namespace GymTracker.Tests;
 
 /// <summary>
-/// Workout.Clone (тикет 20, дубль S3): единый дом глубокого клонирования,
-/// который зовут и WorkoutAutosaver (снимок), и /record (предзаполнение).
+/// Workout.Clone / Exercise.Clone / CloneSets (тикет 20, дубль S3): единый дом
+/// глубокого клонирования. WorkoutAutosaver зовёт Workout.Clone (снимок),
+/// /record — CloneSets для упражнения из кэша (тесты Exercise.Clone покрывают
+/// сам Exercise.Clone как составную часть Workout.Clone).
 /// </summary>
 public class WorkoutCloneTests
 {
