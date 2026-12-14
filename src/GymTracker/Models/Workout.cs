@@ -21,6 +21,38 @@ public sealed class Exercise
     public List<WorkoutSet> Sets { get; set; } = new();
 }
 
+/// <summary>Расширения модели (тикет 20, дубль S3): клонирование тренировки и упражнения.</summary>
+public static class WorkoutExtensions
+{
+    /// <summary>
+    /// Глубокая копия тренировки (упражнения и подходы — новые объекты):
+    /// снимки автосохранения не зависят от последующих мутаций оригинала
+    /// (ввод следующего подхода). Единый дом — WorkoutAutosaver зовёт только сюда.
+    /// </summary>
+    public static Workout Clone(this Workout workout) => new()
+    {
+        Date = workout.Date,
+        Exercises = workout.Exercises.Select(e => e.Clone()).ToList(),
+    };
+
+    /// <summary>
+    /// Глубокая копия упражнения (подходы — новые объекты). В /record клонируется
+    /// одно упражнение сохранённой тренировки: объект живёт в кэше GitHubClient
+    /// и менять его мутациями экрана нельзя.
+    /// </summary>
+    public static Exercise Clone(this Exercise exercise) => new()
+    {
+        Name = exercise.Name,
+        Sets = exercise.CloneSets(),
+    };
+
+    /// <summary>Копия списка подходов (новые WorkoutSet).</summary>
+    public static List<WorkoutSet> CloneSets(this Exercise exercise) =>
+        exercise.Sets
+            .Select(s => new WorkoutSet { Weight = s.Weight, Reps = s.Reps })
+            .ToList();
+}
+
 /// <summary>Один подход: вес (кг) × повторения.</summary>
 public sealed class WorkoutSet
 {

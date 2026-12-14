@@ -2,7 +2,7 @@
 
 Labels: wayfinder:task
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 AFK: да
 
@@ -50,3 +50,17 @@ AFK: да
 - map.md: результат тикета — запись в «Decisions so far» (что собрано), запись в «Открытые тикеты» очищена.
 
 Источник: ревью 2026-12-14 (находки S1–S5)
+
+## Answer
+
+Все пять дублей закрыты (task/AFK, 2026-12-14), поведение идентично прежнему:
+
+1. **S1 Pluralize** → `Services/RussianPluralization.cs` (статический `Pluralize(count, one, few, many)`); локальные копии удалены из `History.razor` и `Exercises.razor`, страницы зовут общий код.
+2. **S2 PUT-ретрай** → `GitHubClient.PutFileWithRetryAsync(config, path, message, json)`: GET sha (404 → без sha) → PUT → один повтор при 409 → `EnsureSuccessAsync`. `SaveWorkoutAsync` и `PutSnapshotAsync` — тонкие вызовы; инвалидация `_cache` осталась в `SaveWorkoutAsync` (снапшот кэш не инвалидирует — как раньше).
+3. **S3 Clone** → extension-методы в `Models/Workout.cs` (`WorkoutExtensions`): `Workout.Clone()` (зовёт `Exercise.Clone()`, тот — `CloneSets()`); `WorkoutAutosaver.Clone` удалён, `NotifyChanged` зовёт `snapshot.Clone()`. В Record inline-клон заменён на `exercise.Clone()` + `new Exercise { Name, Sets }` — тот же код, что внутри `Workout.Clone()`; поведение прежнее: `InputTexts` читает оригинал, мутируется копия.
+4. **S4 localStorage** → `Services/LocalStorage.cs` (статические `GetAsync/SetAsync/RemoveAsync(IJSRuntime, key)`); `GitHubSettingsStore` и `ThemeStore` — делегаты на общий код, глотание `JSException` сохранено.
+5. **S5 обвязка ошибок** (не отложен — сделан) → `Shared/LoadFailureCard.razor` с параметрами `Message`/`NotConfigured`/`Muted`: общий markup карточки ошибки со ссылкой на «Настройки»; `/history` и `/exercises` рендерят её в блокирующем виде (⛔, `--danger`), `/record` — с `Muted="true"` (⚠️, `--text-muted`) — различие вариантов сохранено как параметр, а не дубль. try/catch на страницах остался (тексты ошибок у страниц свои) — задвоился только markup.
+
+Проверка: `dotnet build` 0/0; `dotnet test` 272/272 (234 было + 38 новых: 20 склонение, 7 localStorage, 6 клон, PUT-ретрай и localStorage-делегаты покрыты существующими тестами GitHubClient/ThemeStore/GitHubSettingsStore, которые не правились); headless-смоун без токена (fresh-профиль): /history и /exercises — красная карточка + ссылка, /record — приглушённое предупреждение + ссылка, console errors пустые, скриншоты сверены визуально.
+
+Одно отклонение от формулировки тикета (мелочь): для Record тикет предлагал «вызвать `WorkoutAutosaver.Clone`» — метод остался приватным в autosaver'е до правки; выбран вариант с домом в модели (`Workout.Clone()`), тикет сам его называл первым кандидатом.

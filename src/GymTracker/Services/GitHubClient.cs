@@ -255,25 +255,9 @@ public sealed class GitHubClient
         var path = WorkoutFileName.BuildPath(workout.Date, firstExerciseName);
         var message = $"workout: {workout.Date:yyyy-MM-dd}";
 
-        var json = WorkoutJson.Serialize(workout);
-        var contentBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
-
-        for (var attempt = 0; ; attempt++)
-        {
-            var sha = await TryGetShaAsync(config, path);
-            using var response = await SendAsync(
-                CreatePutRequest(config, path, message, contentBase64, sha));
-
-            if (response.StatusCode == HttpStatusCode.Conflict && attempt < MaxConflictRetries)
-            {
-                // устаревший sha — перечитать файл (GET) и повторить PUT в следующей итерации
-                continue;
-            }
-
-            await EnsureSuccessAsync(response);
-            _cache = null; // инвалидируем кэш списка после записи
-            return;
-        }
+        await PutFileWithRetryAsync(
+            config, path, message, WorkoutJson.Serialize(workout));
+        _cache = null; // инвалидируем кэш списка после записи
     }
 
     // ---- Снапшот истории (snapshot + log) ----
@@ -384,28 +368,38 @@ public sealed class GitHubClient
     }
 
     /// <summary>
-    /// PUT снапшота: тот же механизм, что у тренировки (TryGetSha + PUT,
-    /// один 409-ретрай). Кэш списка (_cache) НЕ инвалидируем — снапшот
-    /// не является тренировочным файлом.
+    /// PUT снапшота: тот же механизм, что у тренировки (<see cref="PutFileWithRetryAsync"/>).
+    /// Кэш списка (_cache) НЕ инвалидируем — снапшот не является тренировочным файлом.
     /// </summary>
-    private async Task PutSnapshotAsync(GitHubConfig config, WorkoutSnapshot snapshot)
+    private Task PutSnapshotAsync(GitHubConfig config, WorkoutSnapshot snapshot) =>
+        PutFileWithRetryAsync(
+            config,
+            WorkoutSnapshotStore.SnapshotPath,
+            WorkoutSnapshotStore.RebuildCommitMessage,
+            WorkoutSnapshotJson.Serialize(snapshot));
+
+    /// <summary>
+    /// Единый PUT файла в репозиторий (тикет 20, дубль S2): GET текущего sha
+    /// (404 — файла нет, PUT без sha создаст его) → PUT (message + base64(JSON)
+    /// + branch + sha) → при 409/устаревшем sha один повтор с новым sha.
+    /// Типы ошибок — как раньше: исчерпанные ретраи и прочие ответы проходят
+    /// через <see cref="EnsureSuccessAsync"/> (Conflict → <see cref="GithubConflictException"/> и т.д.).
+    /// </summary>
+    private async Task PutFileWithRetryAsync(
+        GitHubConfig config, string path, string message, string json)
     {
-        var json = WorkoutSnapshotJson.Serialize(snapshot);
         var contentBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
 
         for (var attempt = 0; ; attempt++)
         {
-            var sha = await TryGetShaAsync(config, WorkoutSnapshotStore.SnapshotPath);
-            using var response = await SendAsync(CreatePutRequest(
-                config,
-                WorkoutSnapshotStore.SnapshotPath,
-                WorkoutSnapshotStore.RebuildCommitMessage,
-                contentBase64,
-                sha));
+            var sha = await TryGetShaAsync(config, path);
+            using var response = await SendAsync(
+                CreatePutRequest(config, path, message, contentBase64, sha));
 
             if (response.StatusCode == HttpStatusCode.Conflict && attempt < MaxConflictRetries)
             {
-                continue; // устаревший sha — перечитать и повторить PUT
+                // устаревший sha — перечитать файл (GET) и повторить PUT в следующей итерации
+                continue;
             }
 
             await EnsureSuccessAsync(response);

@@ -33,13 +33,7 @@
 
 @if (_loadWarning is not null)
 {
-    <div class="card-dark">
-        <span style="color: var(--text-muted);">⚠️ @_loadWarning</span>
-        @if (_notConfigured)
-        {
-            <div class="mt-2"><a class="btn btn-primary" href="/settings">Открыть «Настройки»</a></div>
-        }
-    </div>
+    <LoadFailureCard Message="@_loadWarning" NotConfigured="_notConfigured" Muted="true" />
 }
 
 @if (_loading)
@@ -260,13 +254,15 @@ else
                 _inputs.Clear();
                 foreach (var exercise in today.Exercises)
                 {
-                    _workout.Exercises.Add(new Exercise
+                    // Клон упражнения — тот же код, что в Workout.Clone (автосейвер),
+                    // только на уровень ниже: мутации экрана не должны менять объект,
+                    // прочитанный из кэша GitHubClient
+                    var copy = new Exercise
                     {
                         Name = exercise.Name,
-                        Sets = exercise.Sets
-                            .Select(s => new WorkoutSet { Weight = s.Weight, Reps = s.Reps })
-                            .ToList(),
-                    });
+                        Sets = exercise.CloneSets(),
+                    };
+                    _workout.Exercises.Add(copy);
 
                     // Предзаполнение (тикет 06): поля упражнения получают его
                     // последний подход — в том числе записанный до перезагрузки

@@ -63,7 +63,7 @@ public sealed class WorkoutAutosaver : IAsyncDisposable
     /// </summary>
     public void NotifyChanged(Workout snapshot)
     {
-        _dirty = Clone(snapshot);
+        _dirty = snapshot.Clone();
         if (State != SaveState.Error)
         {
             Error = null;
@@ -159,20 +159,6 @@ public sealed class WorkoutAutosaver : IAsyncDisposable
         _gate.Dispose();
         _timerCts?.Dispose();
     }
-
-    private static Workout Clone(Workout workout) => new()
-    {
-        Date = workout.Date,
-        Exercises = workout.Exercises
-            .Select(e => new Exercise
-            {
-                Name = e.Name,
-                Sets = e.Sets
-                    .Select(s => new WorkoutSet { Weight = s.Weight, Reps = s.Reps })
-                    .ToList(),
-            })
-            .ToList(),
-    };
 
     private void SetState(SaveState state)
     {

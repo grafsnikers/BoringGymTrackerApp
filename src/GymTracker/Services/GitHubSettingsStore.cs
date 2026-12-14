@@ -78,40 +78,10 @@ public sealed class GitHubSettingsStore
         };
     }
 
-    private async Task<string?> GetItemAsync(string key)
-    {
-        try
-        {
-            var value = await _js.InvokeAsync<string?>("localStorage.getItem", key);
-            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-        }
-        catch (JSException)
-        {
-            return null; // localStorage недоступен — считаем настройку пустой
-        }
-    }
+    // Обвязка localStorage — общая (тикет 20, дубль S4): Services/LocalStorage.cs
+    private Task<string?> GetItemAsync(string key) => LocalStorage.GetAsync(_js, key);
 
-    private async Task SetItemAsync(string key, string value)
-    {
-        try
-        {
-            await _js.InvokeVoidAsync("localStorage.setItem", key, value);
-        }
-        catch (JSException)
-        {
-            // localStorage недоступен — настройка не сохранится между сессиями
-        }
-    }
+    private Task SetItemAsync(string key, string value) => LocalStorage.SetAsync(_js, key, value);
 
-    private async Task RemoveItemAsync(string key)
-    {
-        try
-        {
-            await _js.InvokeVoidAsync("localStorage.removeItem", key);
-        }
-        catch (JSException)
-        {
-            // localStorage недоступен — удалять нечего
-        }
-    }
+    private Task RemoveItemAsync(string key) => LocalStorage.RemoveAsync(_js, key);
 }

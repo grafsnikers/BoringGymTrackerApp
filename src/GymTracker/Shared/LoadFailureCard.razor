@@ -1,0 +1,29 @@
+@*
+    Единый markup ошибки загрузки (тикет 20, дубль S5): карточка с текстом ошибки
+    и ссылкой на «Настройки», если GitHub не настроен. Различия страниц — только
+    цвет текста (красный у блокирующей ошибки /history и /exercises, приглушённый
+    у предупреждения /record — страница продолжает работать) и текст ошибки,
+    который формирует сама страница. Поведение тикета 02 (типизированные ошибки,
+    ссылка на Настройки) не меняется.
+*@
+<div class="card-dark">
+    <span style="color: @(Muted ? "var(--text-muted)" : "var(--danger)");">@(Muted ? "⚠️" : "⛔") @Message</span>
+    @if (NotConfigured)
+    {
+        <div class="mt-2"><a class="btn btn-primary" href="/settings">Открыть «Настройки»</a></div>
+    }
+</div>
+
+@code {
+    /// <summary>Текст ошибки (формирует страница: свой префикс, сообщение исключения).</summary>
+    [Parameter, EditorRequired]
+    public required string Message { get; set; }
+
+    /// <summary>GitHub не настроен — показать ссылку на «Настройки».</summary>
+    [Parameter]
+    public bool NotConfigured { get; set; }
+
+    /// <summary>Не блокирующая ошибка (предупреждение): приглушённый текст и «⚠️» вместо «⛔».</summary>
+    [Parameter]
+    public bool Muted { get; set; }
+}

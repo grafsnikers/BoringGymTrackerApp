@@ -11,13 +11,7 @@
 }
 else if (_error is not null)
 {
-    <div class="card-dark">
-        <span style="color: var(--danger);">⛔ @_error</span>
-        @if (_notConfigured)
-        {
-            <div class="mt-2"><a class="btn btn-primary" href="/settings">Открыть «Настройки»</a></div>
-        }
-    </div>
+    <LoadFailureCard Message="@_error" NotConfigured="_notConfigured" />
 }
 else if (_selected is null)
 {
@@ -35,7 +29,7 @@ else if (_selected is null)
             <div class="card-dark workout-card" @onclick="@(() => SelectExercise(summary))">
                 <div class="exercise-name">💪 @exercise.Name</div>
                 <div class="text-muted" style="font-size: .85rem;">
-                    @Pluralize(exercise.SetCount, "подход", "подхода", "подходов") ·
+                    @RussianPluralization.Pluralize(exercise.SetCount, "подход", "подхода", "подходов") ·
                     последний раз @exercise.LastDate.ToString("D")
                 </div>
             </div>
@@ -117,13 +111,4 @@ else
         _timeline = ExerciseHistory.Timeline(_workouts, exercise.Name);
     }
 
-    private static string Pluralize(int count, string one, string few, string many)
-    {
-        var mod100 = Math.Abs(count) % 100;
-        var mod10 = Math.Abs(count) % 10;
-        var form = mod100 is >= 11 and <= 14
-            ? many
-            : mod10 switch { 1 => one, 2 or 3 or 4 => few, _ => many };
-        return $"{count} {form}";
-    }
 }
