@@ -103,7 +103,7 @@ else
                 </div>
             </div>
             <button class="btn btn-primary btn-lg-block set-add"
-                    @onclick="@(() => AddSetAsync(exercise, index))">+ Подход</button>
+                    @onclick="@(() => AddSet(exercise, index))">+ Подход</button>
         </div>
     }
 
@@ -269,7 +269,7 @@ else
         await FocusWeightAsync(_workout.Exercises.Count - 1, _workout.Exercises.Count);
     }
 
-    private async Task AddSetAsync(Exercise exercise, int exerciseIndex)
+    private void AddSet(Exercise exercise, int exerciseIndex)
     {
         _inputError = null;
         var inputs = _inputs[exerciseIndex]; // поля ввода именно этого упражнения
@@ -314,11 +314,10 @@ else
         var texts = SetPrefill.InputTexts(exercise);
         inputs.Weight = texts.Weight;
         inputs.Reps = texts.Reps;
+        // Автосейв (тикет 03). Фокус на поле «Вес» здесь НЕ возвращаем (решение
+        // владельца 2026-12-14): тап по «+ Подход» не должен поднимать клавиатуру —
+        // фокус остаётся там, где его оставил пользователь.
         _autosaver.NotifyChanged(_workout);
-
-        // Возвращаем фокус на «Вес» именно этого упражнения (индекс —
-        // порядок карточек на странице): если фокус уже там — клавиатура не уходит
-        await FocusWeightAsync(exerciseIndex);
     }
 
     // Кнопки «+»/«−» (тикет 08): поправить значение поля на единицу. Шаг, границы
