@@ -68,7 +68,7 @@ dotnet run --project src/GymTracker   # -> http://localhost:5264; с телеф�
 ## Test
 
 ```bash
-dotnet test src/GymTracker.Tests      # 73 теста, все зелёные, ~1 с; сеть не нужна
+dotnet test src/GymTracker.Tests      # все тесты зелёные, ~1 с; сеть не нужна
 ```
 
 ## Gotchas
@@ -88,3 +88,4 @@ dotnet test src/GymTracker.Tests      # 73 теста, все зелёные, ~1
 - **`Executable doesn't exist at ...msedge...`**: на машине нет Edge по ожидаемому пути — проверить `where msedge` / установить Edge, либо сменить `channel` в `driver.mjs`.
 - **`Cannot find module 'playwright'`**: не сделан одноразовый `npm install` в `.claude/skills/run-gymtracker/`.
 - **Драйвер висит на `click`**: элемент с таким текстом не найден за 10 с — сначала `expect` нужного маркера страницы, потом клик (см. Gotchas про таб-бар).
+- **Страница не грузится сразу после сборки (404/500 на статике)**: `dotnet run` (в т.ч. `--no-build`) сразу после `dotnet build` может поднять dev-сервер с устаревшим состоянием статик-ассетов — `/` и `/_framework/*.js` отдают 404, bootstrap css с `Accept-Encoding: gzip` — 500 (`ArgumentOutOfRangeException (Parameter 'count')`). Симптом: `page.goto` падает с `ERR_HTTP_RESPONSE_CODE_FAILURE`, а curl без gzip-заголовка отдаёт 200. Это проблема среды/SDK, не баг приложения: перезапустить сервер (убить слушателя порта, запустить заново) — после перезапуска всё отдаётся 200.
