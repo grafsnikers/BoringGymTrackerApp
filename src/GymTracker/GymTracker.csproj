@@ -13,4 +13,9 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.Gateway" Version="11.0.1" PrivateAssets="all" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Тестовый шов LastRebuildTask (ожидание фоновой пересборки снапшота) -->
+    <InternalsVisibleTo Include="GymTracker.Tests" />
+  </ItemGroup>
+
 </Project>

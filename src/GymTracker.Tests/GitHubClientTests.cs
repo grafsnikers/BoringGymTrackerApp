@@ -112,6 +112,7 @@ public class GitHubClientTests
                   {"name":"2026-12-12-bench-press.json","path":"data/2026-12-12-bench-press.json","type":"file"}
                 ]
                 """),
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // снапшота нет — fallback
             _ => JsonOk($$"""
                 {"name":"f.json","path":"data/f.json","sha":"sha1","content":"{{Base64(workout13)}}"}
                 """),
@@ -121,8 +122,8 @@ public class GitHubClientTests
 
         var workouts = await client.ListWorkoutsAsync();
 
-        // GET списка + 2 GET содержимого (README.txt не читается)
-        Assert.Equal(3, handler.Requests.Count);
+        // GET списка + GET снапшота (404) + 2 GET содержимого (README.txt не читается)
+        Assert.Equal(4, handler.Requests.Count);
         Assert.Equal(
             "https://api.github.com/repos/sv/gym/contents/data?ref=main",
             handler.Requests[0].RequestUri!.ToString());
@@ -140,6 +141,7 @@ public class GitHubClientTests
             _ => JsonOk("""
                 [{"name":"2026-12-13-bench-press.json","path":"data/2026-12-13-bench-press.json","type":"file"}]
                 """),
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // снапшота нет
             _ => JsonOk($$"""
                 {"name":"f.json","path":"data/f.json","sha":"sha1","content":"{{Base64(workout)}}"}
                 """));
@@ -289,18 +291,19 @@ public class GitHubClientTests
             _ => JsonOk("""
                 [{"name":"2026-12-13-bench-press.json","path":"data/2026-12-13-bench-press.json","type":"file"}]
                 """),
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // снапшота нет
             _ => JsonOk($$"""
                 {"name":"f.json","path":"data/f.json","sha":"sha1","content":"{{Base64(workout)}}"}
                 """),
-            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""),
-            _ => FakeHttpHandler.Json(HttpStatusCode.Created, """{"content":{"sha":"new-sha"}}"""));
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // GET sha тренировки
+            _ => FakeHttpHandler.Json(HttpStatusCode.Created, """{"content":{"sha":"new-sha"}}""")); // PUT
 
-        await client.ListWorkoutsAsync(); // 2 запроса
+        await client.ListWorkoutsAsync(); // 3 запроса (листинг + снапшот 404 + файл)
         var afterList = handler.Requests.Count;
         await client.SaveWorkoutAsync(workout); // +2 (GET sha 404 + PUT)
         await client.ListWorkoutsAsync(); // кэш инвалидирован — список читается заново
 
-        Assert.Equal(afterList + 4, handler.Requests.Count);
+        Assert.Equal(afterList + 5, handler.Requests.Count); // +2 сохранение, +3 повторное чтение списка
     }
 
     [Fact]

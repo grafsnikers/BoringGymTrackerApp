@@ -23,11 +23,26 @@ public sealed class GitHubClient
     /// <summary>Кэш списка тренировок в памяти: чтобы список упражнений/история не долбили API на каждый тап.</summary>
     private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(10);
 
+    /// <summary>Пауза перед повторной попыткой пересборки снапшота после ошибки (best-effort).</summary>
+    private static readonly TimeSpan RebuildBackoff = TimeSpan.FromSeconds(60);
+
     private readonly HttpClient _http;
     private readonly TokenStore _tokens;
 
     private IReadOnlyList<Workout>? _cache;
     private DateTimeOffset _cacheExpiresUtc;
+
+    /// <summary>0/1: не более одной активной фоновой пересборки снапшота (Interlocked).</summary>
+    private int _rebuildRunning;
+
+    /// <summary>До этого момента пересборка снапшота не запускается (после неудачи).</summary>
+    private DateTimeOffset _rebuildBackoffUntilUtc;
+
+    /// <summary>
+    /// Тестовый шов: последняя поставленная в фон пересборка снапшота
+    /// (null — пересборка не ставилась). Продакшн-код на него не опирается.
+    /// </summary>
+    internal Task? LastRebuildTask { get; private set; }
 
     public GitHubClient(HttpClient http, TokenStore tokens)
     {
@@ -61,8 +76,13 @@ public sealed class GitHubClient
     }
 
     /// <summary>
-    /// Все тренировки из каталога data/ (от новых к старым). Файлы *.json читаются
-    /// целиком; результат кэшируется в памяти на короткое время (CacheTtl).
+    /// Все тренировки из каталога data/ (от новых к старым). Читается через
+    /// снапшот истории (data/snapshots/latest.json, паттерн snapshot + log):
+    /// листинг каталога отдаёт blob-sha каждого файла; сверка с манифестом
+    /// снапшота позволяет не перечитывать неизменившиеся файлы поодиночному
+    /// GET'у — расходящиеся sha и новые файлы дочитываются individually.
+    /// Снапшота нет (404/битый) — прежнее поведение: GET на каждый файл.
+    /// Результат кэшируется в памяти на короткое время (CacheTtl).
     /// </summary>
     public async Task<IReadOnlyList<Workout>> ListWorkoutsAsync()
     {
@@ -74,7 +94,7 @@ public sealed class GitHubClient
         var config = await LoadConfigAsync();
         var entries = await ListDirectoryAsync(config, DataDirectory);
 
-        var workouts = new List<Workout>();
+        var files = new List<WorkoutSnapshotStore.FileEntry>();
         foreach (var entry in entries)
         {
             if (!entry.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
@@ -82,17 +102,38 @@ public sealed class GitHubClient
                 continue;
             }
 
-            var workout = await GetFileContentAsync(config, entry.Path);
+            files.Add(new WorkoutSnapshotStore.FileEntry(entry.Path, entry.Sha));
+        }
+
+        if (files.Count == 0)
+        {
+            // каталог data/ пуст или отсутствует: снапшот не читаем и не пересобираем
+            _cache = new List<Workout>();
+            _cacheExpiresUtc = DateTimeOffset.UtcNow.Add(CacheTtl);
+            return _cache;
+        }
+
+        var snapshot = await TryGetSnapshotAsync(config);
+        var reconciled = WorkoutSnapshotStore.Reconcile(files, snapshot);
+
+        var shaByPath = files.ToDictionary(f => f.Path, f => f.Sha);
+        var collected = new List<WorkoutSnapshotStore.SnapshotEntry>(reconciled.Known);
+        foreach (var path in reconciled.PathsToFetch)
+        {
+            var workout = await GetFileContentAsync(config, path);
             if (workout is not null)
             {
-                workouts.Add(workout);
+                collected.Add(new WorkoutSnapshotStore.SnapshotEntry(path, shaByPath[path], workout));
             }
         }
 
+        var workouts = collected.Select(e => e.Workout).ToList();
         workouts.Sort((a, b) => b.Date.CompareTo(a.Date));
 
         _cache = workouts;
         _cacheExpiresUtc = DateTimeOffset.UtcNow.Add(CacheTtl);
+
+        ScheduleRebuild(config, snapshot, files.Count, collected);
         return _cache;
     }
 
@@ -134,6 +175,143 @@ public sealed class GitHubClient
 
             await EnsureSuccessAsync(response);
             _cache = null; // инвалидируем кэш списка после записи
+            return;
+        }
+    }
+
+    // ---- Снапшот истории (snapshot + log) ----
+
+    /// <summary>
+    /// Прочитать снапшот data/snapshots/latest.json. Любая неудача (404, ошибка,
+    /// битый JSON/base64) — это null («снапшота нет»), чтение откатится на
+    /// пофайловый путь; единственное исключение — явный rate limit (Remaining=0),
+    /// его пробрасываем наверх. Отдельно: 404 с заголовками лимита здесь НЕ
+    /// считаем rate limit — в реальном GitHub rate-заголовки есть у всех
+    /// ответов, а 404 снапшота — нормальный случай «снапшота ещё нет».
+    /// </summary>
+    private async Task<WorkoutSnapshot?> TryGetSnapshotAsync(GitHubConfig config)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            using var request = CreateRequest(
+                HttpMethod.Get, ContentsUrl(config, WorkoutSnapshotStore.SnapshotPath), config.Token);
+            response = await SendAsync(request);
+        }
+        catch (GithubNetworkException)
+        {
+            return null; // нет связи — читаем по старому пофайловому пути
+        }
+
+        using (response)
+        {
+            if (IsRateLimited(response))
+            {
+                throw BuildRateLimitException(response);
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return null; // 404 (снапшота нет) и прочие ошибки — fallback
+            }
+
+            try
+            {
+                using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                if (!document.RootElement.TryGetProperty("content", out var contentElement))
+                {
+                    return null;
+                }
+
+                var content = contentElement.GetString();
+                if (string.IsNullOrWhiteSpace(content))
+                {
+                    return null;
+                }
+
+                return WorkoutSnapshotJson.Deserialize(Encoding.UTF8.GetString(Convert.FromBase64String(content)));
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException)
+            {
+                return null; // битый снапшот = «снапшота нет»
+            }
+        }
+    }
+
+    /// <summary>
+    /// Поставить фоновую best-effort пересборку снапшота, если она нужна
+    /// (порог RebuildThreshold или снапшота нет, а файлов уже не меньше порога).
+    /// Данные для сборки захватываются заранее — ре-листинга внутри нет.
+    /// Корректность чтения не зависит от результата: за него отвечает sha-сверка.
+    /// </summary>
+    private void ScheduleRebuild(
+        GitHubConfig config,
+        WorkoutSnapshot? snapshot,
+        int fileCount,
+        IReadOnlyList<WorkoutSnapshotStore.SnapshotEntry> collected)
+    {
+        if (!WorkoutSnapshotStore.NeedsRebuild(fileCount, snapshot))
+        {
+            return;
+        }
+
+        if (DateTimeOffset.UtcNow < _rebuildBackoffUntilUtc)
+        {
+            return; // предыдущая попытка упала — не долбим API
+        }
+
+        if (Interlocked.Exchange(ref _rebuildRunning, 1) == 1)
+        {
+            return; // пересборка уже идёт
+        }
+
+        var snapshotToWrite = WorkoutSnapshotStore.BuildSnapshot(collected);
+        LastRebuildTask = RebuildGuardedAsync(config, snapshotToWrite);
+    }
+
+    private async Task RebuildGuardedAsync(GitHubConfig config, WorkoutSnapshot snapshot)
+    {
+        try
+        {
+            await PutSnapshotAsync(config, snapshot);
+        }
+        catch (Exception)
+        {
+            // best-effort: ошибка снапшота не ломает чтение и не видна пользователю
+            _rebuildBackoffUntilUtc = DateTimeOffset.UtcNow.Add(RebuildBackoff);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _rebuildRunning, 0);
+        }
+    }
+
+    /// <summary>
+    /// PUT снапшота: тот же механизм, что у тренировки (TryGetSha + PUT,
+    /// один 409-ретрай). Кэш списка (_cache) НЕ инвалидируем — снапшот
+    /// не является тренировочным файлом.
+    /// </summary>
+    private async Task PutSnapshotAsync(GitHubConfig config, WorkoutSnapshot snapshot)
+    {
+        var json = WorkoutSnapshotJson.Serialize(snapshot);
+        var contentBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+
+        for (var attempt = 0; ; attempt++)
+        {
+            var sha = await TryGetShaAsync(config, WorkoutSnapshotStore.SnapshotPath);
+            using var response = await SendAsync(CreatePutRequest(
+                config,
+                WorkoutSnapshotStore.SnapshotPath,
+                WorkoutSnapshotStore.RebuildCommitMessage,
+                contentBase64,
+                sha));
+
+            if (response.StatusCode == HttpStatusCode.Conflict && attempt < MaxConflictRetries)
+            {
+                continue; // устаревший sha — перечитать и повторить PUT
+            }
+
+            await EnsureSuccessAsync(response);
             return;
         }
     }
@@ -202,7 +380,12 @@ public sealed class GitHubClient
             var path = element.TryGetProperty("path", out var pathElement)
                 ? pathElement.GetString() ?? name
                 : name;
-            entries.Add(new ContentEntry(name, path));
+            // blob-sha содержимого: листинг отдаёт его бесплатно — ключ сверки
+            // снапшота истории (у подстрок-каталогов поля может не быть)
+            var sha = element.TryGetProperty("sha", out var shaElement)
+                ? shaElement.GetString() ?? string.Empty
+                : string.Empty;
+            entries.Add(new ContentEntry(name, path, sha));
         }
 
         return entries;
@@ -418,5 +601,5 @@ public sealed class GitHubClient
         public string RepoUrl => $"repos/{Owner}/{Repo}";
     }
 
-    private sealed record ContentEntry(string Name, string Path);
+    private sealed record ContentEntry(string Name, string Path, string Sha);
 }
