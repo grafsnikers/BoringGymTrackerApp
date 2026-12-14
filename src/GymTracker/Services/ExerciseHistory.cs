@@ -50,6 +50,51 @@ public static class ExerciseHistory
     }
 
     /// <summary>
+    /// Подсказка для первого подхода упражнения (тикет 07, placeholder полей ввода
+    /// на /record): последний подход этой же тренировки (дата <paramref name="currentDate"/>),
+    /// а если там упражнения нет — из предыдущей по дате (сегодняшняя тренировка
+    /// «прошлой» не считается). Имя сравнивается так же, как в остальной агрегации —
+    /// без учёта регистра и крайних пробелов; внутри тренировки берётся последний
+    /// подход по порядку записи. Тренировки в любом порядке.
+    /// </summary>
+    /// <returns>null, если подходящей прошлой тренировки нет или в ней у упражнения нет подходов.</returns>
+    public static WorkoutSet? LastSetBefore(IReadOnlyList<Workout> workouts, string exerciseName, DateTime currentDate)
+    {
+        var target = exerciseName.Trim();
+        if (target.Length == 0)
+        {
+            return null;
+        }
+
+        var best = (Set: (WorkoutSet?)null, Date: DateTime.MinValue);
+
+        foreach (var workout in workouts)
+        {
+            var date = workout.Date.Date;
+            if (date >= currentDate)
+            {
+                continue; // сегодняшняя тренировка и будущие — не «прошлая»
+            }
+
+            foreach (var exercise in workout.Exercises)
+            {
+                if (exercise.Sets.Count == 0
+                    || !exercise.Name.Trim().Equals(target, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (date > best.Date) // при равных датах остаётся первая по порядку
+                {
+                    best = (exercise.Sets[^1], date);
+                }
+            }
+        }
+
+        return best.Set;
+    }
+
+    /// <summary>
     /// Хронология всех подходов по упражнению (имя — без учёта регистра и крайних пробелов):
     /// от старых тренировок к новым; внутри одной тренировки — в порядке записи подходов.
     /// </summary>

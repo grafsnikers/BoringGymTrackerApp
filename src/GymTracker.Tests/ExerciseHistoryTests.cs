@@ -132,4 +132,96 @@ public class ExerciseHistoryTests
         Assert.Equal([50m, 60m, 70m], timeline.Select(t => t.Weight));
         Assert.Equal([1, 2, 3], timeline.Select(t => t.Reps));
     }
+
+    // --- LastSetBefore: подсказка последнего подхода (тикет 07) ---
+
+    [Fact]
+    public void LastSetBefore_TakesLatestWorkoutAndItsLastSet()
+    {
+        // «жим лежа»: 2026-11-01 → 60×8; 2026-12-10 → 70×5 (последний по порядку)
+        var last = ExerciseHistory.LastSetBefore([Old, New], "жим лежа", new DateTime(2026, 12, 14));
+
+        Assert.Equal((70m, 5), (last!.Weight, last.Reps));
+    }
+
+    [Fact]
+    public void LastSetBefore_IgnoresWorkoutOrder()
+    {
+        var expected = ExerciseHistory.LastSetBefore([Old, New], "жим лежа", new DateTime(2026, 12, 14));
+        var reversed = ExerciseHistory.LastSetBefore([New, Old], "жим лежа", new DateTime(2026, 12, 14));
+
+        Assert.Equal(expected, reversed);
+    }
+
+    [Fact]
+    public void LastSetBefore_MatchesNameIgnoringCaseAndWhitespace()
+    {
+        // «Жим лежа» (новая) и запрос « жим ЛЕЖА » — одно упражнение (как в ListExercises)
+        var last = ExerciseHistory.LastSetBefore([Old, New], "  ЖИМ ЛЕЖА  ", new DateTime(2026, 12, 14));
+
+        Assert.Equal((70m, 5), (last!.Weight, last.Reps));
+    }
+
+    [Fact]
+    public void LastSetBefore_TakesLastSetWithinWorkout()
+    {
+        // 60×8, 60×7, 60×6 → подсказка 60×6 (критерий тикета 07)
+        var workout = Workout(new DateTime(2026, 11, 1), ("жим лежа", [(60m, 8), (60m, 7), (60m, 6)]));
+
+        var last = ExerciseHistory.LastSetBefore([workout], "жим лежа", new DateTime(2026, 12, 14));
+
+        Assert.Equal((60m, 6), (last!.Weight, last.Reps));
+    }
+
+    [Fact]
+    public void LastSetBefore_SkipsSameDayWorkout()
+    {
+        // сегодняшняя тренировка не «прошлая»: 2026-12-14 → 100×1, 2026-12-01 → 50×3
+        var today = Workout(new DateTime(2026, 12, 14), ("жим лежа", [(100m, 1)]));
+        var earlier = Workout(new DateTime(2026, 12, 1), ("жим лежа", [(50m, 3)]));
+
+        var last = ExerciseHistory.LastSetBefore([today, earlier], "жим лежа", new DateTime(2026, 12, 14));
+
+        Assert.Equal((50m, 3), (last!.Weight, last.Reps));
+    }
+
+    [Fact]
+    public void LastSetBefore_SkipsExercisesWithoutSets()
+    {
+        // в более свежей тренировке упражнение без подходов — подсказка уходит в более раннюю
+        var empty = Workout(new DateTime(2026, 12, 10), ("жим лежа", []));
+
+        var last = ExerciseHistory.LastSetBefore([empty, Old], "жим лежа", new DateTime(2026, 12, 14));
+
+        Assert.Equal((60m, 8), (last!.Weight, last.Reps));
+    }
+
+    [Fact]
+    public void LastSetBefore_UnknownExerciseOrEmptyHistory_ReturnsNull()
+    {
+        // новое упражнение (и пустая история) — подсказки нет: поля пустые, «+ Подход» пишет пустой подход
+        Assert.Null(ExerciseHistory.LastSetBefore([Old, New], "болтание на кольцах", new DateTime(2026, 12, 14)));
+        Assert.Null(ExerciseHistory.LastSetBefore([], "жим лежа", new DateTime(2026, 12, 14)));
+    }
+
+    [Fact]
+    public void LastSetBefore_EmptyExerciseName_ReturnsNull()
+    {
+        Assert.Null(ExerciseHistory.LastSetBefore([Old], "   ", new DateTime(2026, 12, 14)));
+    }
+
+    [Fact]
+    public void LastSetBefore_UsesDateOnly_IgnoresTimeOfDay()
+    {
+        // дата тренировки — только день: «вчora вечером» vs «сегодня утром»
+        var lateYesterday = new Workout
+        {
+            Date = new DateTime(2026, 12, 13, 22, 30, 0),
+            Exercises = { new Exercise { Name = "жим лежа", Sets = { new WorkoutSet { Weight = 80m, Reps = 3 } } } },
+        };
+
+        var last = ExerciseHistory.LastSetBefore([lateYesterday], "жим лежа", new DateTime(2026, 12, 14, 8, 0, 0));
+
+        Assert.Equal((80m, 3), (last!.Weight, last.Reps));
+    }
 }

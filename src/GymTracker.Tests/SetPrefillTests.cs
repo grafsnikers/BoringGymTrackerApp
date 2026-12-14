@@ -86,4 +86,20 @@ public class SetPrefillTests
         Assert.Equal(string.Empty, texts.Weight);
         Assert.Equal(string.Empty, texts.Reps);
     }
+
+    [Fact]
+    public void PlaceholderHint_FormatsLastSet()
+    {
+        // подсказка (тикет 07) форматируется тем же правилом, что и значения:
+        // целый вес — «60,5 × 5» для дробного, «60 × 8» для целого
+        Assert.Equal("60 × 8", SetPrefill.PlaceholderHint(new WorkoutSet { Weight = 60m, Reps = 8 }, Ru));
+        Assert.Equal("60,5 × 5", SetPrefill.PlaceholderHint(new WorkoutSet { Weight = 60.5m, Reps = 5 }, Ru));
+    }
+
+    [Fact]
+    public void PlaceholderHint_NoLastSet_ReturnsNull()
+    {
+        // прошлой тренировки с упражнением нет — подсказки нет (поля как раньше)
+        Assert.Null(SetPrefill.PlaceholderHint(null));
+    }
 }

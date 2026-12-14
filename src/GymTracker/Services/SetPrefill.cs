@@ -41,4 +41,14 @@ public static class SetPrefill
             ? (WeightText(sets[^1].Weight, culture), RepsText(sets[^1].Reps))
             : (string.Empty, string.Empty);
     }
+
+    /// <summary>
+    /// Подсказка (placeholder) полей ввода упражнения (тикет 07): «60 × 8» —
+    /// последний подход прошлой тренировки (его выбирает
+    /// <see cref="ExerciseHistory.LastSetBefore"/>), если подходов у упражнения
+    /// ещё нет; null — подсказывать нечем (прошлой тренировки нет), поля
+    /// остаются как раньше.
+    /// </summary>
+    public static string? PlaceholderHint(WorkoutSet? lastSet, CultureInfo? culture = null) =>
+        lastSet is null ? null : $"{WeightText(lastSet.Weight, culture)} × {RepsText(lastSet.Reps)}";
 }

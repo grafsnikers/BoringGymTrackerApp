@@ -75,10 +75,13 @@ else
             }
 
             <div class="set-inputs">
+                @* Подсказка (тикет 07): у упражнения без подходов поля показывают
+                   последний подход прошлой тренировки; «+ Подход» из пустых полей
+                   записывает именно её числа *@
                 <input type="text" inputmode="decimal" class="form-control" @bind="_inputs[index].Weight"
-                       data-weight="true" placeholder="Вес, кг" />
+                       data-weight="true" placeholder="@Hint(index).Weight" />
                 <input type="text" inputmode="numeric" class="form-control" @bind="_inputs[index].Reps"
-                       placeholder="Повторы" />
+                       placeholder="@Hint(index).Reps" />
                 <button class="btn btn-primary" @onclick="@(() => AddSetAsync(exercise, index))">+ Подход</button>
             </div>
         </div>
@@ -121,10 +124,38 @@ else
     // упражнения не удаляются — индексы не разъезжаются.
     private readonly List<SetInputs> _inputs = new();
 
+    // Список сохранённых тренировок — источник подсказки последнего подхода
+    // (тикет 07). Пуст, пока загрузка не удалась или не завершилась.
+    private IReadOnlyList<Workout> _history = [];
+
     private sealed class SetInputs
     {
         public string Weight { get; set; } = string.Empty;
         public string Reps { get; set; } = string.Empty;
+    }
+
+    private const string WeightPlaceholder = "Вес, кг";
+    private const string RepsPlaceholder = "Повторы";
+
+    /// <summary>
+    /// Подсказка (placeholder) полей ввода упражнения (тикет 07): «60 × 8» —
+    /// последний подход прошлой тренировки, если у упражнения ещё нет подходов.
+    /// Иначе — привычные «Вес, кг» / «Повторы»: либо предзаполнение тикета 06
+    /// уже дало числа, либо прошлой тренировки с этим упражнением нет.
+    /// </summary>
+    private (string Weight, string Reps) Hint(int exerciseIndex)
+    {
+        var exercise = _workout.Exercises[exerciseIndex];
+        if (exercise.Sets.Count > 0)
+        {
+            return (WeightPlaceholder, RepsPlaceholder);
+        }
+
+        var last = ExerciseHistory.LastSetBefore(_history, exercise.Name, _workout.Date);
+        var hint = SetPrefill.PlaceholderHint(last);
+        return hint is null
+            ? (WeightPlaceholder, RepsPlaceholder)
+            : (hint, hint); // одно и то же число в обоих полях: вес и повторы подхода
     }
 
     protected override void OnInitialized()
@@ -136,10 +167,13 @@ else
     protected override async Task OnInitializedAsync()
     {
         // Продолжаем сегодняшнюю тренировку, если она уже есть в репозитории
-        // (перезаход в тот же день не должен затирать записанные подходы)
+        // (перезаход в тот же день не должен затирать записанные подходы).
+        // Список тренировок — он же источник подсказки последнего подхода (тикет 07);
+        // при ошибке загрузки подсказок просто не будет, запись не сломается.
         try
         {
             var workouts = await Github.ListWorkoutsAsync();
+            _history = workouts;
             var today = workouts.FirstOrDefault(w => w.Date.Date == DateTime.Today);
             if (today is not null)
             {
@@ -220,13 +254,32 @@ else
         _inputError = null;
         var inputs = _inputs[exerciseIndex]; // поля ввода именно этого упражнения
 
-        if (!TryParseWeight(inputs.Weight, out var weight))
+        // Пустое поле = согласиться с подсказкой (тикет 07): «+ Подход» у первого
+        // подхода записывает последний подход прошлой тренировки. Введённые числа
+        // имеют приоритет — их разбор не меняется.
+        var last = ExerciseHistory.LastSetBefore(_history, exercise.Name, _workout.Date);
+        var weightText = inputs.Weight.Trim();
+        var repsText = inputs.Reps.Trim();
+        if (last is not null)
+        {
+            if (weightText.Length == 0)
+            {
+                weightText = SetPrefill.WeightText(last.Weight);
+            }
+
+            if (repsText.Length == 0)
+            {
+                repsText = SetPrefill.RepsText(last.Reps);
+            }
+        }
+
+        if (!TryParseWeight(weightText, out var weight))
         {
             _inputError = "Введите вес: число ≥ 0 (допускается запятая или точка как разделитель).";
             return;
         }
 
-        if (!TryParseReps(inputs.Reps, out var reps) || reps < 1)
+        if (!TryParseReps(repsText, out var reps) || reps < 1)
         {
             _inputError = "Введите число повторений ≥ 1.";
             return;
