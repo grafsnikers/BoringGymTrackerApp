@@ -1,6 +1,7 @@
 using System.Net;
 using GymTracker.Services;
 using Xunit;
+using RepoMode = GymTracker.Services.RepoPicker.RepoMode;
 
 namespace GymTracker.Tests;
 
@@ -139,5 +140,83 @@ public class RepoPickerTests
     public void EmptyListMessage_TellsUserNoReposFound()
     {
         Assert.Contains("не найдено", RepoPicker.EmptyListMessage);
+    }
+
+    // ---- RepoPicker.ApplyLoad (fallback-логика экрана при загрузке списка) ----
+
+    [Fact]
+    public void ApplyLoad_Error_ManualModeWithMessageCurrentKept()
+    {
+        // токен невалиден / нет сети: список не загружен — ручной ввод, сохранение не блокируется
+        var outcome = RepoPicker.ApplyLoad(
+            Array.Empty<string>(), "GitHub отклонил токен.", "gym", keepCurrent: false);
+
+        Assert.Equal(RepoMode.Manual, outcome.Mode);
+        Assert.Equal("GitHub отклонил токен.", outcome.Message);
+        Assert.Equal("gym", outcome.CurrentRepo); // введённое значение не потеряно
+        Assert.Empty(outcome.Repos);
+    }
+
+    [Fact]
+    public void ApplyLoad_EmptyList_ManualModeWithEmptyListMessage()
+    {
+        var outcome = RepoPicker.ApplyLoad(Array.Empty<string>(), null, "gym", keepCurrent: false);
+
+        Assert.Equal(RepoMode.Manual, outcome.Mode);
+        Assert.Equal(RepoPicker.EmptyListMessage, outcome.Message);
+        Assert.Equal("gym", outcome.CurrentRepo);
+    }
+
+    [Fact]
+    public void ApplyLoad_KeepCurrent_RepoInList_ListModeSelectionKept()
+    {
+        // после сохранения: текущий выбор есть в списке — остаётся list-режим
+        var outcome = RepoPicker.ApplyLoad(new[] { "gym", "notes" }, null, "notes", keepCurrent: true);
+
+        Assert.Equal(RepoMode.List, outcome.Mode);
+        Assert.Equal("notes", outcome.CurrentRepo);
+        Assert.Null(outcome.Message);
+    }
+
+    [Fact]
+    public void ApplyLoad_KeepCurrent_RepoNotInList_ManualModeValueNotOverwritten()
+    {
+        // после сохранения репо введено вручную и в списке отсутствует —
+        // manual-режим, значение НЕ перетирается первым из списка
+        var outcome = RepoPicker.ApplyLoad(new[] { "gym", "notes" }, null, "custom-repo", keepCurrent: true);
+
+        Assert.Equal(RepoMode.Manual, outcome.Mode);
+        Assert.Equal("custom-repo", outcome.CurrentRepo);
+        Assert.Null(outcome.Message);
+    }
+
+    [Fact]
+    public void ApplyLoad_FreshLoad_SelectsDefaultSelection()
+    {
+        var outcome = RepoPicker.ApplyLoad(new[] { "gym", "notes" }, null, "old-repo", keepCurrent: false);
+
+        Assert.Equal(RepoMode.List, outcome.Mode);
+        Assert.Equal("gym", outcome.CurrentRepo);
+        Assert.Null(outcome.Message);
+    }
+
+    [Fact]
+    public void ApplyLoad_FreshLoad_EmptyCurrent_SelectsFirst()
+    {
+        var outcome = RepoPicker.ApplyLoad(new[] { "gym", "notes" }, null, "", keepCurrent: false);
+
+        Assert.Equal(RepoMode.List, outcome.Mode);
+        Assert.Equal("gym", outcome.CurrentRepo);
+    }
+
+    [Fact]
+    public void ApplyLoad_KeepCurrent_EmptyCurrent_SelectsFirst()
+    {
+        // keepCurrent защищает только непустой текущий выбор:
+        // автозагрузка при открытии без сохранённого репо выбирает первый
+        var outcome = RepoPicker.ApplyLoad(new[] { "gym", "notes" }, null, "  ", keepCurrent: true);
+
+        Assert.Equal(RepoMode.List, outcome.Mode);
+        Assert.Equal("gym", outcome.CurrentRepo);
     }
 }

@@ -78,15 +78,9 @@ public sealed class GitHubClient
         await EnsureSuccessAsync(response);
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        if (document.RootElement.ValueKind != JsonValueKind.Array)
-        {
-            throw new GithubApiException(
-                "Неожиданный ответ GitHub: список репозиториев не является массивом.",
-                (int)response.StatusCode);
-        }
 
         var repos = new List<string>();
-        foreach (var element in document.RootElement.EnumerateArray())
+        foreach (var element in RequireArray(document, "список репозиториев", (int)response.StatusCode))
         {
             var name = element.TryGetProperty("name", out var nameElement)
                 ? nameElement.GetString()
@@ -400,6 +394,17 @@ public sealed class GitHubClient
         value.All(ch => ch is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'
             or '-' or '.' or '_');
 
+    /// <summary>Corpus JSON-ответа обязан быть списком (каталог файлов или репозиториев).</summary>
+    private static IEnumerable<JsonElement> RequireArray(JsonDocument document, string what, int status)
+    {
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            throw new GithubApiException($"Неожиданный ответ GitHub: {what} — не список.", status);
+        }
+
+        return document.RootElement.EnumerateArray();
+    }
+
     private async Task<List<ContentEntry>> ListDirectoryAsync(GitHubConfig config, string directory)
     {
         var url = $"{config.RepoUrl}/contents/{directory}?ref={Uri.EscapeDataString(config.Branch)}";
@@ -416,15 +421,9 @@ public sealed class GitHubClient
         await EnsureSuccessAsync(response);
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        if (document.RootElement.ValueKind != JsonValueKind.Array)
-        {
-            throw new GithubApiException(
-                $"Неожиданный ответ GitHub: каталог {directory} не является списком файлов.",
-                (int)response.StatusCode);
-        }
 
         var entries = new List<ContentEntry>();
-        foreach (var element in document.RootElement.EnumerateArray())
+        foreach (var element in RequireArray(document, $"каталог {directory}", (int)response.StatusCode))
         {
             var name = element.TryGetProperty("name", out var nameElement)
                 ? nameElement.GetString() ?? string.Empty

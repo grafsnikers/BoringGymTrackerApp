@@ -21,18 +21,21 @@ public sealed record SettingsSaveOutcome(string Login, string Owner, string Repo
 /// </summary>
 public sealed class SettingsSaver(GitHubClient github, TokenStore tokens)
 {
+    /// <summary>Токен для операции: введённый в поле, иначе сохранённый; trim.</summary>
+    public static string ResolveToken(string? tokenInput, string? savedToken) =>
+        !string.IsNullOrWhiteSpace(tokenInput)
+            ? tokenInput.Trim()
+            : (savedToken ?? string.Empty).Trim();
+
     public async Task<SettingsSaveOutcome> SaveAsync(SettingsSaveInput input)
     {
-        var token = input.TokenInput?.Trim() ?? string.Empty;
-        // поле пустое и токен уже сохранён — пересохраняем настройки репозитория
-        // с текущим токеном; иначе пустое поле — ошибка ввода
-        if (token.Length == 0 && !input.TokenSaved)
+        var tokenToUse = ResolveToken(input.TokenInput, input.SavedToken);
+        // ни введённого токена, ни сохранённого — ошибка ввода
+        if (tokenToUse.Length == 0 && !input.TokenSaved)
         {
             throw new GithubNotConfiguredException(
                 "Введите GitHub-токен (fine-grained PAT).");
         }
-
-        var tokenToUse = token.Length == 0 ? (input.SavedToken ?? string.Empty).Trim() : token;
 
         // проверка токена до сохранения: GET /user
         var login = await github.ValidateTokenAsync(tokenToUse);

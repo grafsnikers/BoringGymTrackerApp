@@ -62,27 +62,26 @@
             <div class="form-text text-muted">Загружаю список репозиториев...</div>
         }
 
-        @if (!_repoManual && _repos.Count > 0 && !_repoLoading)
+        @if (_repoMode == RepoPicker.RepoMode.List && _repos.Count > 0)
         {
-            <select class="form-control" @bind="_repo">
+            <select class="form-control" @bind="_repo" disabled="@_repoLoading">
                 @foreach (var repo in _repos)
                 {
                     <option value="@repo">@repo</option>
                 }
             </select>
-            <button type="button" class="btn btn-link px-0" @onclick="EnterRepoManually">
+            <button type="button" class="btn btn-link px-0" disabled="@_repoLoading"
+                    @onclick="EnterRepoManually">
                 ввести репозиторий вручную
             </button>
         }
         else
         {
             <input class="form-control" @bind="_repo" placeholder="имя приватного репо" />
-            @if (!_repoLoading)
-            {
-                <button type="button" class="btn btn-link px-0" @onclick="LoadReposAsync">
-                    загрузить список репозиториев
-                </button>
-            }
+            <button type="button" class="btn btn-link px-0" disabled="@_repoLoading"
+                    @onclick="() => LoadReposAsync()">
+                загрузить список репозиториев
+            </button>
         }
 
         @if (!string.IsNullOrEmpty(_repoListMessage))
@@ -128,7 +127,7 @@
     // репо-пикер (тикет 11-repo-picker): список по токену, fallback на ручной ввод
     private IReadOnlyList<string> _repos = Array.Empty<string>();
     private bool _repoLoading;
-    private bool _repoManual;
+    private RepoPicker.RepoMode _repoMode = RepoPicker.RepoMode.Manual;
     private string? _repoListMessage;
 
     protected override async Task OnInitializedAsync()
@@ -146,56 +145,63 @@
         await LoadDefaultsAsync();
         _loaded = true;
 
-        // автозагрузка списка репозиториев по сохранённому токену (меньше действий)
+        // автозагрузка списка репозиториев по сохранённому токену (меньше действий);
+        // сохранённый репо не перетирается (keepCurrent)
         if (_tokenSaved)
         {
-            await LoadReposAsync();
+            await LoadReposAsync(keepCurrent: true);
         }
     }
 
-    private void EnterRepoManually() => _repoManual = true;
+    private void EnterRepoManually() => _repoMode = RepoPicker.RepoMode.Manual;
 
     /// <summary>
     /// Загрузить список репозиториев по токену (введённому или сохранённому).
     /// Ошибка (токен невалиден / нет сети) или пустой список — не блокируем
     /// сохранение: переключаемся на ручной ввод репозитория и показываем причину.
+    /// keepCurrent=true (после успешного сохранения): текущий выбор не перетирается.
     /// </summary>
-    private async Task LoadReposAsync()
+    private async Task LoadReposAsync(bool keepCurrent = false)
     {
-        var token = !string.IsNullOrWhiteSpace(_token) ? _token.Trim() : _savedToken;
+        if (_repoLoading)
+        {
+            return; // защита от повторного входа (двойное нажатие кнопки)
+        }
+
+        var token = SettingsSaver.ResolveToken(_token, _savedToken);
         if (token.Length == 0)
         {
-            _repoManual = true;
-            _repoListMessage = "Введите токен, чтобы загрузить список репозиториев.";
+            ApplyRepoOutcome(RepoPicker.ApplyLoad(
+                Array.Empty<string>(),
+                "Введите токен, чтобы загрузить список репозиториев.",
+                _repo, keepCurrent));
             return;
         }
 
         _repoLoading = true;
-        _repoListMessage = null;
         try
         {
             var repos = await Github.ListReposAsync(token);
-            _repos = repos;
-            _repoManual = repos.Count == 0;
-            if (repos.Count == 0)
-            {
-                _repoListMessage = RepoPicker.EmptyListMessage;
-            }
-            else
-            {
-                _repo = RepoPicker.DefaultSelection(repos, _repo) ?? _repo;
-            }
+            ApplyRepoOutcome(RepoPicker.ApplyLoad(repos, null, _repo, keepCurrent));
         }
         catch (Exception ex) when (ex is GithubApiException or GithubNetworkException
             or GithubNotConfiguredException)
         {
-            _repoManual = true;
-            _repoListMessage = ex.Message;
+            ApplyRepoOutcome(RepoPicker.ApplyLoad(
+                Array.Empty<string>(), ex.Message, _repo, keepCurrent));
         }
         finally
         {
             _repoLoading = false;
         }
+    }
+
+    private void ApplyRepoOutcome(RepoPicker.RepoLoadOutcome outcome)
+    {
+        _repos = outcome.Repos;
+        _repoMode = outcome.Mode;
+        _repo = outcome.CurrentRepo ?? string.Empty;
+        _repoListMessage = outcome.Message;
     }
 
     /// <summary>Значения по умолчанию из wwwroot/appsettings.json (если в настройках пусто).</summary>
@@ -252,8 +258,9 @@
                 ? "Токен проверен и сохранён."
                 : $"Токен проверен и сохранён. Пользователь GitHub: {outcome.Login}.";
 
-            // токен проверен — автозагружаем список репозиториев по нему
-            await LoadReposAsync();
+            // токен проверен — автозагружаем список репозиториев по нему;
+            // сохранённый выбор не перетираем (keepCurrent)
+            await LoadReposAsync(keepCurrent: true);
         }
         catch (Exception ex) when (ex is GithubNotConfiguredException or GithubApiException
             or GithubNetworkException)
