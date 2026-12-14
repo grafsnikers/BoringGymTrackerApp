@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 
 <head>
     <meta charset="utf-8" />
@@ -113,11 +113,17 @@
 
 <body>
     <div id="app">
-        <svg class="loading-progress">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+        <!-- Сплэш-лоадер: кольцо прогресса + текст. Обёртка .app-loader центрирует
+             его по вьюпорту (см. app.css); при старте Blazor заменяет содержимое #app. -->
+        <!-- role=status + aria-label: текст «Загрузка…» генерируется через ::after,
+             скринридеры его не читают — объявляем статус явно -->
+        <div class="app-loader" role="status" aria-label="Загрузка…">
+            <svg class="loading-progress">
+                <circle r="40%" cx="50%" cy="50%" />
+                <circle r="40%" cx="50%" cy="50%" />
+            </svg>
+            <div class="loading-progress-text"></div>
+        </div>
     </div>
 
     <div id="blazor-error-ui">
