@@ -6,6 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>GymTracker</title>
     <meta name="theme-color" content="#101418" />
+    <!-- Нативный UI (скроллбары, контролы форм, автозаполнение) красится по
+         color-scheme: базово «light dark» (до исполнения JS — следом за ОС),
+         applyTheme ниже синхронизирует его с фактической темой; CSS-маппинг
+         meta → свойство color-scheme — в css/app.css. -->
+    <meta name="color-scheme" content="light dark" />
     <!-- PWA: чтобы «На экран Домой» открывал приложение без панелей Safari
          (iOS 16.4+ требует манифест с display=standalone; meta-теги — для старых iOS) -->
     <link rel="manifest" href="manifest.webmanifest" />
@@ -31,11 +36,16 @@
                 document.documentElement.setAttribute('data-theme', t);
                 var meta = document.querySelector('meta[name="theme-color"]');
                 if (meta) meta.setAttribute('content', t === 'light' ? '#f5f7fa' : '#101418');
+                var cs = document.querySelector('meta[name="color-scheme"]');
+                if (cs) cs.setAttribute('content', t);
             };
             try {
                 window.gymtracker.applyTheme(localStorage.getItem('gymtracker.theme'));
             } catch (e) {
-                // localStorage недоступен (например, приватный режим) — остаёмся на тёмной
+                // localStorage недоступен (например, приватный режим) — остаёмся на тёмной;
+                // applyTheme localStorage не трогает, так что применяем её явно,
+                // чтобы meta[color-scheme] не рассинхронизировалась с палитрой
+                window.gymtracker.applyTheme('dark');
             }
             // При фокусе в поле ввода плавно центрируем его по экрану: без этого
             // iOS при выезжающей клавиатуре дёргает страницу, поднимая поле к низу.

@@ -6,7 +6,7 @@ namespace GymTracker.Services;
 /// Тема интерфейса (тёмная/светлая): выбор хранится в localStorage
 /// (ключ "gymtracker.theme"), по умолчанию — тёмная. Наружу тема отдаётся как
 /// <see cref="Theme"/> (раньше — строка; тикет 21). Применение — data-theme-атрибут
-/// на &lt;html&gt;
+/// на &lt;html&gt; и meta[name="color-scheme"] (нативный UI следует теме)
 /// через helper window.gymtracker.applyTheme (определён в index.html; там же
 /// тема применяется ранним inline-скриптом до загрузки Blazor, чтобы светлая
 /// тема не «вспыхивала» тёмной).

@@ -1,5 +1,22 @@
 /* GymTracker — mobile-first POC; тёмная тема (по умолчанию) и светлая (data-theme="light" на <html>) */
 
+/* Нативный UI (скроллбары, контролы, автозаполнение) — по meta[name="color-scheme"],
+   которую applyTheme (index.html) синхронизирует с темой. База обязательна «light dark»:
+   до исполнения JS и при его отключении сайт следом за системной схемой, CSS не зависит
+   от JS. Селекторы :has — Baseline widely available; без поддержки просто остаётся
+   базовое значение, ничего не ломается. */
+:root {
+    color-scheme: light dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+}
+
 :root {
     --bg: #101418;
     --surface: #1a2027;
