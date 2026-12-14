@@ -2,7 +2,7 @@
 
 Labels: wayfinder:task
 Type: task
-Status: open
+Status: resolved
 Blocked by: — (13 и 14 закрыты 2026-12-14)
 AFK: да
 
@@ -71,3 +71,58 @@ AFK: да
   (фикстуры base/dupes/orphans/ambig/empty, выводы в `out/fix-*.txt`) — оракул для сверки.
   Формулу оттуда не копировать (триграммы продублированы там только потому, что
   `ExerciseNameSuggest.Trigrams` приватен).
+
+## Answer (2026-12-15 — task, AFK; формула тикета 14 реализована без новых решений)
+
+Формула тикета 14 перенесена в продакшен-код, UI — подпись мышечных групп.
+
+### Код
+
+- `Services/ExerciseSuggestion.cs` (новый): модель кандидата — `ExerciseSuggestion`
+  (Display, SetCount, Origin, TextFields, Score, WinningDice, IsMuscleTier,
+  CatalogIndex) + enum `ExerciseSuggestionOrigin` (Catalog / History / Merged).
+  Та же роль, что у `ExerciseSummary` в тикете 09: чистые данные, логика — в скорере.
+- `Services/ExerciseNameSuggest.cs`: `Suggest(history, query, catalog = null)`
+  возвращает `IReadOnlyList<ExerciseSuggestion>`; каталог — параметр по умолчанию
+  `ExerciseCatalog.All` (третий аргумент — для подмены в тестах, в /record не передаётся).
+  Конвейер строго по Answer тикета 14: кандидаты (слияние по любому текстовому полю,
+  амбивалентность — первая по каталогу ASC; сироты отдельно) → EXACT по всем полям
+  обоих источников (tie-break SetCount DESC → индекс каталога → имя OrdinalIgnoreCase)
+  → сортировка (ярус → Score → SetCount → Dice поля-победителя → индекс каталога
+  → имя). Публичный API тикета 09 (`Normalize`, `Score`, константы) не тронут;
+  метрика внутри класса, дублирования триграмм нет.
+- `Pages/Record.razor`: `_candidates`/`Suggestions`/`PickSuggestion` переведены на
+  `ExerciseSuggestion` (тап подставляет `Display` — канон каталога для каталожных
+  кандидатов и слияний, имя истории для сироты); подпись мышечных групп — под
+  названием для Origin ≠ History (индекс каталога → `ExerciseCatalog.All[i].MuscleGroup`,
+  через ` · `). Второго запроса к GitHub нет структурно: `ExerciseNameSuggest`
+  не знает `GitHubClient`, каталог статичен; при упавшей загрузке истории `/record`
+  просто передаёт пустой список — каталог работает.
+- `wwwroot/css/app.css`: `.suggest-item` — flex-колонка (`min-height: 44px` сохранён,
+  тап-зона включает подпись); `.suggest-item-muscle` — 0.75rem, `--text-muted`
+  (обе темы через CSS-переменные).
+
+### Проверка
+
+- `dotnet build src/GymTracker` — 0 ошибок, 0 предупреждений.
+- `dotnet test src/GymTracker.Tests` — 218 зелёных (208 база тикета 13 + 10;
+  27 тестов тикета 09 переписаны под новый API и формулу, поведение метрики не менялось).
+- Тесты повторяют таблицу сценариев тикета 14 на фикстурах обвязки (base/dupes/
+  orphans/ambig/empty): EXACT через синоним/english_name/нормализацию/сироту,
+  EXACT-ambig tie-break (base — «Жим гантелей сидя» 7>0; ambig — «…на наклонной
+  скамье» 10>0; «жим ногами» — индекс #8), слияние с суммой (20+10=30, №1),
+  амбивалентное слияние (первая по каталогу), сироты (отдельный кандидат + «жим
+  дом» выше merged — принятый known limitation), мышечный ярус («грудь» — 5 записей,
+  merged №1; «сп» — текст №1 ниже мышечных), конвейер и лимит 5. Оракул сверялся
+  прогонами `.scratch/suggest-14/sim` (выводы `out/t15-*.txt`).
+- Headless на 360 px (Playwright/Edge, без токена — история не грузится, каталог):
+  «жим» — 5 подсказок с подписями мышечных групп, кнопки h=54 px (≥ 44); «бенч
+  пресс» — EXACT одна подсказка «Жим штанги лежа»; тап вставляет канон и скрывает
+  список; «грудь» — мышечный ярус с merged №1; ошибки консоли нет.
+
+### Отклонённые варианты реализации
+
+- Возвращать `ExerciseSummary` + словарь происхождения: потеря muscle_group для
+  подписи и мутация чужого типа; выбранная модель — один тип кандидата на оба источника.
+- AMBIGUOUS-MERGE лог в рантайме: по решению раунда 1 не логируется; проверка
+  амбивалентности — юнит-тест (`Suggest_AmbiguousHistoryName_MergesIntoFirstCatalogEntry`).

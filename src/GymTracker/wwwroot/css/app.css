@@ -327,6 +327,22 @@ main {
     background-color: var(--border);
 }
 
+/* Подсказки история + каталог (тикет 14): имя — строкой, под ним подпись
+   мышечных групп (слабый UI-штрих); кнопка — колонка, чтобы тап-зона
+   включала и подпись (≥ 44 px сохраняется min-height) */
+.suggest-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+}
+
+.suggest-item-muscle {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.2;
+}
+
 .input-error {
     color: var(--danger);
     font-size: 0.85rem;

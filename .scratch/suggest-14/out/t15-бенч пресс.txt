@@ -1,0 +1,4 @@
+QUERY: бенч пресс
+FIXTURE: base
+EXACT: Жим штанги лежа
+TOTAL: 1

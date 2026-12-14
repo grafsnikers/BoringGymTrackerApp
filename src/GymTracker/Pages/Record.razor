@@ -118,15 +118,23 @@ else
         <input class="form-control" @bind:event="oninput" @bind="_exerciseName"
                placeholder="Например: жим лежа" @onkeydown="OnExerciseNameKeydownAsync" />
 
-        @* Подсказки названий (тикет 09): тап подставляет каноническое имя и
-           закрывает клавиатуру — «+ Добавить упражнение» под пальцем *@
+        @* Подсказки названий (тикет 09, ранжированный список история + каталог —
+           тикет 14): тап подставляет каноническое имя и закрывает клавиатуру —
+           «+ Добавить упражнение» под пальцем. У кандидатов каталога — подпись
+           мышечных групп (слабый UI-штрих, решение тикета 14) *@
         @if (Suggestions.Count > 0)
         {
             <div class="suggest-list" aria-label="Похожие упражнения">
                 @foreach (var suggestion in Suggestions)
                 {
                     <button type="button" class="suggest-item"
-                            @onclick="@(() => PickSuggestion(suggestion))">@suggestion.Name</button>
+                            @onclick="@(() => PickSuggestion(suggestion))">
+                        <span class="suggest-item-name">@suggestion.Display</span>
+                        @if (suggestion.Origin != ExerciseSuggestionOrigin.History)
+                        {
+                            <span class="suggest-item-muscle">@string.Join(" · ", CatalogMuscleGroups(suggestion))</span>
+                        }
+                    </button>
                 }
             </div>
         }
@@ -161,18 +169,33 @@ else
 
     // Кандидаты подсказок названия упражнения (тикет 09): уже загруженные
     // тренировки, новых запросов к GitHub нет. Пусты, если загрузка не удалась
-    // или не завершилась — тогда подсказок просто нет, поле работает как раньше.
+    // или не завершилась — тогда в подсказках просто нет истории (сирот и
+    // слияний), но каталог работает как обычно (ограничение тикета 15:
+    // источник кандидатов не зависит от сети).
     private IReadOnlyList<ExerciseSummary> _candidates = [];
 
     // Текст, после тапа по подсказке для которого список скрыт: имя уже
     // подставлено, «похожие» к нему не нужны. Пока ввод не изменится — скрыто.
     private string? _suggestionsHiddenFor;
 
-    /// <summary>Подсказки для текущего ввода (чистый <see cref="ExerciseNameSuggest"/>).</summary>
-    private IReadOnlyList<ExerciseSummary> Suggestions =>
+    /// <summary>Подсказки для текущего ввода (чистый <see cref="ExerciseNameSuggest"/>):
+    /// история + каталог одним ранжированным списком (формула тикета 14).</summary>
+    private IReadOnlyList<ExerciseSuggestion> Suggestions =>
         _suggestionsHiddenFor == _exerciseName
             ? []
             : ExerciseNameSuggest.Suggest(_candidates, _exerciseName);
+
+    /// <summary>
+    /// Мышечные группы кандидата для подписи под названием (тикет 14): для
+    /// слияния — записи каталога, в которую слилось имя истории; иначе — самой
+    /// записи каталога. У сироты групп нет (истории muscle_group не знает) —
+    /// подпись не рисуется.
+    /// </summary>
+    private static IReadOnlyList<string> CatalogMuscleGroups(ExerciseSuggestion suggestion)
+    {
+        var index = suggestion.CatalogIndex;
+        return index < ExerciseCatalog.All.Count ? ExerciseCatalog.All[index].MuscleGroup : [];
+    }
 
     // Поля ввода подхода — ОТДЕЛЬНЫЕ для каждого упражнения: _inputs[i]
     // соответствует _workout.Exercises[i]. Списки добавляются синхронно,
@@ -429,16 +452,18 @@ else
     }
 
     /// <summary>
-    /// Тап по подсказке (тикет 09): в поле — каноническое имя упражнения (написание
-    /// из самой свежей тренировки, а не то, что напечатал пользователь), список
-    /// скрывается до изменения ввода, клавиатура закрывается — «+ Добавить
-    /// упражнение» остаётся под пальцем. Enter по-прежнему добавляет то, что в поле.
+    /// Тап по подсказке (тикет 09; каталожные кандидаты — тикет 14, Q2: каталог —
+    /// источник имён): в поле — каноническое имя (канон каталога для каталожных
+    /// кандидатов и слияний, имя истории — для сироты), а не то, что напечатал
+    /// пользователь; список скрывается до изменения ввода, клавиатура
+    /// закрывается — «+ Добавить упражнение» остаётся под пальцем.
+    /// Enter по-прежнему добавляет то, что в поле.
     /// </summary>
-    private async Task PickSuggestion(ExerciseSummary suggestion)
+    private async Task PickSuggestion(ExerciseSuggestion suggestion)
     {
         _inputError = null;
-        _exerciseName = suggestion.Name;
-        _suggestionsHiddenFor = suggestion.Name;
+        _exerciseName = suggestion.Display;
+        _suggestionsHiddenFor = suggestion.Display;
         await BlurActiveAsync();
     }
 

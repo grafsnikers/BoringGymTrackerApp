@@ -1,18 +1,26 @@
 namespace GymTracker.Services;
 
 /// <summary>
-/// Подсказки названий упражнений при вводе на /record (тикет 09): чистая логика
-/// поверх уже загруженных тренировок — запросов к GitHub нет. Кандидаты —
-/// <see cref="ExerciseHistory.ListExercises"/>: уникальные имена без учёта
-/// регистра и крайних пробелов, отображаемое имя — написание из самой свежей
-/// тренировки с этим именем.
+/// Подсказки названий упражнений при вводе на /record: чистая логика поверх
+/// уже загруженных тренировок и захардкоженного каталога — запросов к GitHub нет.
 ///
-/// Метрика — триграммы (решение тикета: Левенштейн отклонён, он нормирует на
-/// длину эталона и меряет правку всего слова). Голый Dice тоже не проходит
-/// порог этого же тикета: для запроса «жим» (1 триграмма) и кандидата
-/// «жим лежа» (6 триграмм) он равен 2·1/(1+6) ≈ 0,29 — ниже 0,34, хотя
-/// человек видит продолжение знакомой фразы. Поэтому скор — максимум двух
-/// величин:
+/// Кандидаты — два источника, один ранжированный список (тикет 14):
+/// <list type="bullet">
+/// <item><description>история (<see cref="ExerciseHistory.ListExercises"/>:
+/// уникальные имена + число подходов); имя истории, узнаваемое в любом текстовом
+/// поле записи каталога, сливается в эту запись (отображаемое имя — канон
+/// каталога, число подходов — сумма); без совпадений имя истории становится
+/// «сиротой» — отдельным кандидатом;</description></item>
+/// <item><description>каталог (<see cref="ExerciseCatalog"/>): запись каталога —
+/// кандидат, даже если истории нет вовсе.</description></item>
+/// </list>
+///
+/// Метрика — тикет 09 (заморожена, тикет 14): триграммы (решение тикета:
+/// Левенштейн отклонён, он нормирует на длину эталона и меряет правку всего
+/// слова). Голый Dice тоже не проходит порог этого же тикета: для запроса «жим»
+/// (1 триграмма) и кандидата «жим лежа» (6 триграмм) он равен 2·1/(1+6) ≈ 0,29 —
+/// ниже 0,34, хотя человек видит продолжение знакомой фразы. Поэтому скор —
+/// максимум двух величин:
 /// <list type="bullet">
 /// <item><description>Dice — симметричная близость наборов триграмм, ловит опечатки
 /// («жим леха» ≈ «жим лежа»);</description></item>
@@ -20,6 +28,9 @@ namespace GymTracker.Services;
 /// найденных в кандидате: защищает случай «короткий запрос → длинное имя»
 /// («жим» → «жим лежа» = 1,0, «присед» → «приседания со штангой» = 1,0).</description></item>
 /// </list>
+/// Скор кандидата — max по всем его текстовым полям (name, english_name,
+/// синонимы), без весов полей (решение тикета 14). <c>muscle_group</c> —
+/// мышечный ярус: слабое поле, строго ниже текстовых кандидатов.
 /// </summary>
 public static class ExerciseNameSuggest
 {
@@ -58,6 +69,207 @@ public static class ExerciseNameSuggest
     }
 
     /// <summary>
+    /// Подсказки для введённого текста — единый ранжированный список из истории
+    /// и каталога (формула тикета 14):
+    /// <list type="number">
+    /// <item><description>кандидаты: слияние имён истории с записями каталога
+    /// (канон <see cref="ExerciseCatalogEntry.Name"/>, <see cref="ExerciseSummary.SetCount"/> —
+    /// сумма), сироты истории — отдельные кандидаты;</description></item>
+    /// <item><description>EXACT: запрос равен любому текстовому полю (Name /
+    /// EnglishName / синонимы) любого кандидата — одна подсказка каноническим
+    /// написанием, без «похожих»; при нескольких совпадениях — SetCount DESC
+    /// (выше тот, что с историей), затем индекс каталога, затем имя;</description></item>
+    /// <item><description>иначе скоринг и сортировка: текстовые кандидаты
+    /// (score ≥ <see cref="ScoreThreshold"/>) выше мышечных, внутри — Score DESC →
+    /// SetCount DESC → Dice поля-победителя DESC → индекс каталога ASC (сироты —
+    /// в конце) → имя OrdinalIgnoreCase; не больше <see cref="MaxSuggestions"/>.</description></item>
+    /// </list>
+    /// Короткий ввод (&lt; <see cref="MinQueryLength"/>) — пустой результат;
+    /// неудачная загрузка истории (пустой список) не мешает: каталог работает сам.
+    /// </summary>
+    public static IReadOnlyList<ExerciseSuggestion> Suggest(
+        IReadOnlyList<ExerciseSummary> history,
+        string? query,
+        IReadOnlyList<ExerciseCatalogEntry>? catalog = null)
+    {
+        var q = Normalize(query);
+        if (q.Length < MinQueryLength)
+        {
+            return [];
+        }
+
+        catalog ??= ExerciseCatalog.All;
+        var candidates = BuildCandidates(history, catalog, q);
+
+        var exact = candidates
+            .Where(c => c.TextFields.Any(field => Normalize(field) == q))
+            .OrderByDescending(c => c.SetCount) // выше тот, что с историей (раунд 2)
+            .ThenBy(c => c.CatalogIndex)
+            .ThenBy(c => c.Display, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (exact.Count > 0)
+        {
+            return [exact[0]];
+        }
+
+        return candidates
+            .Where(c => c.IsMuscleTier || c.Score >= ScoreThreshold)
+            .OrderBy(c => c.IsMuscleTier ? 1 : 0) // все текстовые выше всех мышечных
+            .ThenByDescending(c => c.IsMuscleTier ? 0 : c.Score)
+            .ThenByDescending(c => c.SetCount)
+            .ThenByDescending(c => c.IsMuscleTier ? 0 : c.WinningDice)
+            .ThenBy(c => c.CatalogIndex)
+            .ThenBy(c => c.Display, StringComparer.OrdinalIgnoreCase)
+            .Take(MaxSuggestions)
+            .ToList();
+    }
+
+    // ---- кандидаты: каталог + слияние истории + сироты ----
+
+    /// <summary>Индекс каталога сироты: в конце при прочих равных.</summary>
+    private const int NoCatalogIndex = int.MaxValue;
+
+    private static List<ExerciseSuggestion> BuildCandidates(
+        IReadOnlyList<ExerciseSummary> history,
+        IReadOnlyList<ExerciseCatalogEntry> catalog,
+        string q)
+    {
+        // первое совпадение имени истории с полями записи каталога (амбивалентное
+        // имя — первая по каталогу, ASC; раунд 1)
+        int MatchCatalogIndex(string normalizedHistoryName)
+        {
+            for (var i = 0; i < catalog.Count; i++)
+            {
+                if (MatchesCatalogEntry(catalog[i], normalizedHistoryName))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        var setCounts = new int[catalog.Count];
+        var mergedHistory = new HashSet<string>(StringComparer.Ordinal); // нормализованные имена истории, слитые в каталог
+        foreach (var summary in history)
+        {
+            var hit = MatchCatalogIndex(Normalize(summary.Name));
+            if (hit >= 0)
+            {
+                setCounts[hit] += summary.SetCount;
+                mergedHistory.Add(Normalize(summary.Name));
+            }
+        }
+
+        var candidates = new List<ExerciseSuggestion>(catalog.Count + history.Count);
+        for (var i = 0; i < catalog.Count; i++)
+        {
+            var entry = catalog[i];
+            var fields = TextFields(entry);
+            var (score, dice) = ScoreFields(q, fields);
+            var isText = score >= ScoreThreshold;
+            candidates.Add(new ExerciseSuggestion(
+                entry.Name,
+                SetCount: setCounts[i],
+                Origin: setCounts[i] > 0 ? ExerciseSuggestionOrigin.Merged : ExerciseSuggestionOrigin.Catalog,
+                TextFields: fields,
+                Score: score,
+                WinningDice: dice,
+                IsMuscleTier: !isText && MuscleMatches(entry, q),
+                CatalogIndex: i));
+        }
+
+        foreach (var summary in history)
+        {
+            if (mergedHistory.Contains(Normalize(summary.Name)))
+            {
+                continue; // слито в запись каталога — отдельно не показывается
+            }
+
+            // сирота: у истории нет muscle_group — мышечного яруса нет
+            var (score, dice) = ScoreFields(q, [summary.Name]);
+            if (score < ScoreThreshold)
+            {
+                continue; // порог общий, мышечный ярус — только у каталога
+            }
+
+            candidates.Add(new ExerciseSuggestion(
+                summary.Name,
+                summary.SetCount,
+                ExerciseSuggestionOrigin.History,
+                [summary.Name],
+                score,
+                dice,
+                IsMuscleTier: false,
+                CatalogIndex: NoCatalogIndex));
+        }
+
+        return candidates;
+    }
+
+    private static IReadOnlyList<string> TextFields(ExerciseCatalogEntry entry) =>
+        [entry.Name, entry.EnglishName, .. entry.Synonyms];
+
+    /// <summary>Скор текста = max(Score по полям); Dice поля-победителя — max Dice
+    /// среди полей, достигших максимума (раунд 2, п. 5 формулы).</summary>
+    private static (double Score, double Dice) ScoreFields(string q, IReadOnlyList<string> fields)
+    {
+        var score = 0.0;
+        foreach (var field in fields)
+        {
+            score = Math.Max(score, Score(q, field));
+        }
+
+        var dice = 0.0;
+        foreach (var field in fields)
+        {
+            if (Math.Abs(Score(q, field) - score) > 1e-12)
+            {
+                continue;
+            }
+
+            dice = Math.Max(dice, Dice(q, field));
+        }
+
+        return (score, dice);
+    }
+
+    /// <summary>История узнаёт запись каталога по любому текстовому полю (нормализованно).</summary>
+    private static bool MatchesCatalogEntry(ExerciseCatalogEntry entry, string normalizedHistoryName)
+    {
+        if (normalizedHistoryName.Length == 0)
+        {
+            return false;
+        }
+
+        return TextFields(entry).Any(field => Normalize(field) == normalizedHistoryName);
+    }
+
+    /// <summary>
+    /// Мышечный ярус: текстового скора нет, но нормализованная непустая группа из
+    /// MuscleGroup содержит запрос или содержит себя запросом (подстрока в обе
+    /// стороны, ordinal; пустые группы не участвуют).
+    /// </summary>
+    private static bool MuscleMatches(ExerciseCatalogEntry entry, string q)
+    {
+        if (q.Length < MinQueryLength)
+        {
+            return false;
+        }
+
+        foreach (var group in entry.MuscleGroup)
+        {
+            var g = Normalize(group);
+            if (g.Length > 0 && (g.Contains(q, StringComparison.Ordinal) || q.Contains(g, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Близость запроса к названию упражнения: 0 — не похожи, 1 — полное совпадение
     /// или запрос целиком покрыт кандидатом. Пустой запрос или имя — 0.
     /// Запрос короче трёх символов — подстрочное вхождение (fallback тикета).
@@ -89,42 +301,17 @@ public static class ExerciseNameSuggest
         return Math.Max(dice, coverage);
     }
 
-    /// <summary>
-    /// Подсказки для введённого текста: до <see cref="MaxSuggestions"/> кандидатов
-    /// с скором не ниже <see cref="ScoreThreshold"/>, по убыванию скора, при равенстве —
-    /// по частоте использования (число подходов), затем по имени.
-    /// Точное совпадение введённого имени с существующим упражнением (без учёта
-    /// регистра и пробелов) — одна подсказка, каноническим написанием, без «похожих».
-    /// Пустой/короткий ввод, пустой список — пустой результат (тикет 09: при
-    /// неудачной загрузке тренировок подсказок просто нет).
-    /// </summary>
-    public static IReadOnlyList<ExerciseSummary> Suggest(IReadOnlyList<ExerciseSummary> exercises, string? query)
+    /// <summary>Голый Dice — для tie-break'а по Dice поля-победителя (0 при коротком запросе).</summary>
+    private static double Dice(string? query, string? candidate)
     {
-        var q = Normalize(query);
-        if (q.Length < MinQueryLength || exercises.Count == 0)
+        var q = Trigrams(Normalize(query ?? string.Empty));
+        var c = Trigrams(Normalize(candidate ?? string.Empty));
+        if (q.Count == 0 || c.Count == 0)
         {
-            return [];
+            return 0;
         }
 
-        // Точное совпадение (ExerciseSummary — struct, поэтому поиск циклом:
-        // FirstOrDefault не отличил бы «нашли» от default)
-        foreach (var exercise in exercises)
-        {
-            if (Normalize(exercise.Name) == q)
-            {
-                return [exercise];
-            }
-        }
-
-        return exercises
-            .Select(e => (Summary: e, Score: Score(q, e.Name)))
-            .Where(x => x.Score >= ScoreThreshold)
-            .OrderByDescending(x => x.Score)
-            .ThenByDescending(x => x.Summary.SetCount) // при равном скоре — чаще используемое
-            .ThenBy(x => x.Summary.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Take(MaxSuggestions)
-            .Select(x => x.Summary)
-            .ToList();
+        return 2.0 * q.Count(c.Contains) / (q.Count + c.Count);
     }
 
     /// <summary>
