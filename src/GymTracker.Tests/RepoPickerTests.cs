@@ -35,8 +35,10 @@ public class RepoPickerTests
         var repos = await client.ListReposAsync();
 
         Assert.Equal(new[] { "gym", "notes" }, repos);
+        // visibility=private: fine-grained токенам GitHub всегда даёт read-доступ ко всем
+        // публичным репо (by design), поэтому в списке показываем только приватные
         Assert.Equal(
-            "https://api.github.com/user/repos?per_page=100&affiliation=owner",
+            "https://api.github.com/user/repos?per_page=100&affiliation=owner&visibility=private",
             handler.Requests[0].RequestUri!.ToString());
         Assert.Equal(HttpMethod.Get, handler.Requests[0].Method);
         Assert.Equal($"Bearer {Token}", handler.Requests[0].Headers.Authorization?.ToString());
@@ -140,6 +142,13 @@ public class RepoPickerTests
     public void EmptyListMessage_TellsUserNoReposFound()
     {
         Assert.Contains("не найдено", RepoPicker.EmptyListMessage);
+    }
+
+    [Fact]
+    public void EmptyListMessage_MentionsPrivateRepos()
+    {
+        // список фильтруется по visibility=private — сообщение должно это отражать
+        Assert.Contains("приватн", RepoPicker.EmptyListMessage);
     }
 
     // ---- RepoPicker.ApplyLoad (fallback-логика экрана при загрузке списка) ----

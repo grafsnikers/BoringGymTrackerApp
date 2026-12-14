@@ -57,9 +57,11 @@ public sealed class GitHubClient
     public Task<string> ValidateTokenAsync(string token) => ValidateTokenCoreAsync(token);
 
     /// <summary>
-    /// Список репозиториев, доступных токену: GET user/repos?per_page=100&affiliation=owner.
-    /// Fine-grained PAT со списком конкретных репозиториев вернёт ровно они;
-    /// All-access — все репозитории аккаунта (фильтр не делаем: POC).
+    /// Список репозиториев, доступных токену:
+    /// GET user/repos?per_page=100&affiliation=owner&amp;visibility=private.
+    /// visibility=private — решение владельца 2026-12-14: fine-grained токенам GitHub
+    /// всегда даёт read-доступ ко всем публичным репозиториям (by design), поэтому
+    /// в списке показываем только приватные.
     /// Возвращает имена репозиториев без owner (тикет 11-repo-picker):
     /// owner определяется из токена (тикет 10-owner-from-token).
     /// </summary>
@@ -73,7 +75,7 @@ public sealed class GitHubClient
         var token = await ResolveTokenAsync(tokenOverride);
 
         using var request = CreateRequest(
-            HttpMethod.Get, "user/repos?per_page=100&affiliation=owner", token);
+            HttpMethod.Get, "user/repos?per_page=100&affiliation=owner&visibility=private", token);
         using var response = await SendAsync(request);
         await EnsureSuccessAsync(response);
 
