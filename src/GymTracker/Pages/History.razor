@@ -68,7 +68,7 @@ else
             @foreach (var set in exercise.Sets)
             {
                 <div class="set-row">
-                    <span>@FormatWeight(set.Weight) кг × @set.Reps повторов</span>
+                    <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps повторов</span>
                 </div>
             }
         </div>
@@ -126,9 +126,4 @@ else
             : mod10 switch { 1 => one, 2 or 3 or 4 => few, _ => many };
         return $"{count} {form}";
     }
-
-    private static string FormatWeight(decimal weight) =>
-        weight == decimal.Truncate(weight)
-            ? ((long)weight).ToString(System.Globalization.CultureInfo.CurrentCulture)
-            : weight.ToString(System.Globalization.CultureInfo.CurrentCulture);
 }

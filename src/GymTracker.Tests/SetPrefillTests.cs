@@ -1,4 +1,5 @@
 using System.Globalization;
+using GymTracker.Models;
 using GymTracker.Services;
 using Xunit;
 
@@ -49,5 +50,43 @@ public class SetPrefillTests
         // повторения — целое без разделителей разрядов: «8», а не «8,0»
         Assert.Equal("8", SetPrefill.RepsText(8));
         Assert.Equal("12", SetPrefill.RepsText(12));
+    }
+
+    [Fact]
+    public void LastAddedSet_EmptyWorkout_ReturnsNull()
+    {
+        Assert.Null(SetPrefill.LastAddedSet(new Workout()));
+    }
+
+    [Fact]
+    public void LastAddedSet_WorkoutWithoutSets_ReturnsNull()
+    {
+        // упражнения без подходов «не крадут» последний добавленный подход
+        var workout = new Workout { Exercises = { new Exercise { Name = "жим лежа" } } };
+        Assert.Null(SetPrefill.LastAddedSet(workout));
+    }
+
+    [Fact]
+    public void LastAddedSet_ReturnsLastSetOfLastExerciseWithSets()
+    {
+        var workout = new Workout
+        {
+            Exercises =
+            {
+                new Exercise { Name = "жим лежа", Sets = { new WorkoutSet { Weight = 60m, Reps = 8 } } },
+                new Exercise { Name = "присед" }, // без подходов — пропускается
+                new Exercise
+                {
+                    Name = "тяга",
+                    Sets = { new WorkoutSet { Weight = 80m, Reps = 5 }, new WorkoutSet { Weight = 80m, Reps = 3 } },
+                },
+            },
+        };
+
+        // последний добавленный подход — последний подход последнего упражнения с подходами
+        var last = SetPrefill.LastAddedSet(workout);
+        Assert.NotNull(last);
+        Assert.Equal(80m, last!.Weight);
+        Assert.Equal(3, last.Reps);
     }
 }

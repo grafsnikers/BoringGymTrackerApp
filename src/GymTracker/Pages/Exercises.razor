@@ -60,7 +60,7 @@ else
         {
             <div class="set-row">
                 <span class="text-muted" style="font-size: .85rem;">@entry.Date.ToString("D")</span>
-                <span>@FormatWeight(entry.Weight) кг × @entry.Reps повторов</span>
+                <span>@SetPrefill.WeightText(entry.Weight) кг × @entry.Reps повторов</span>
             </div>
         }
     }
@@ -126,9 +126,4 @@ else
             : mod10 switch { 1 => one, 2 or 3 or 4 => few, _ => many };
         return $"{count} {form}";
     }
-
-    private static string FormatWeight(decimal weight) =>
-        weight == decimal.Truncate(weight)
-            ? ((long)weight).ToString(System.Globalization.CultureInfo.CurrentCulture)
-            : weight.ToString(System.Globalization.CultureInfo.CurrentCulture);
 }

@@ -70,7 +70,7 @@ else
             @foreach (var set in exercise.Sets)
             {
                 <div class="set-row">
-                    <span>@FormatWeight(set.Weight) кг × @set.Reps повторов</span>
+                    <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps повторов</span>
                 </div>
             }
 
@@ -145,6 +145,16 @@ else
                             .Select(s => new WorkoutSet { Weight = s.Weight, Reps = s.Reps })
                             .ToList(),
                     });
+                }
+
+                // Предзаполнение (тикет 06): поля получают числа последнего
+                // добавленного подхода этой же тренировки — в том числе того,
+                // который был добавлен до перезагрузки страницы
+                var lastSet = SetPrefill.LastAddedSet(_workout);
+                if (lastSet is not null)
+                {
+                    _weight = SetPrefill.WeightText(lastSet.Weight);
+                    _reps = SetPrefill.RepsText(lastSet.Reps);
                 }
             }
         }
@@ -222,7 +232,7 @@ else
         // Предзаполнение (тикет 06): поля сразу содержат числа добавленного
         // подхода — следующий подход добавляется тапом «+ Подход» без ввода.
         // Формат сохраняется: целое — «60», дробное — «60,5».
-        _weight = SetPrefill.WeightText(weight, System.Globalization.CultureInfo.CurrentCulture);
+        _weight = SetPrefill.WeightText(weight);
         _reps = SetPrefill.RepsText(reps);
         _autosaver.NotifyChanged(_workout);
 
@@ -298,11 +308,6 @@ else
     private static bool TryParseReps(string text, out int reps) =>
         int.TryParse(text.Trim(), System.Globalization.NumberStyles.Integer,
             System.Globalization.CultureInfo.InvariantCulture, out reps);
-
-    private static string FormatWeight(decimal weight) =>
-        weight == decimal.Truncate(weight)
-            ? ((long)weight).ToString(System.Globalization.CultureInfo.CurrentCulture)
-            : weight.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
     public async ValueTask DisposeAsync()
     {
