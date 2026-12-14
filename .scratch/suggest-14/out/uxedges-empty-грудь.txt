@@ -1,0 +1,8 @@
+QUERY: грудь
+FIXTURE: empty
+1. Жим штанги лежа | origin=catalog | tier=muscle | score=0,00 | dice=0,00 | sets=0
+2. Жим гантелей на наклонной скамье | origin=catalog | tier=muscle | score=0,00 | dice=0,00 | sets=0
+3. Отжимания на брусьях | origin=catalog | tier=muscle | score=0,00 | dice=0,00 | sets=0
+4. Кроссовер (сведения в кроссовере) | origin=catalog | tier=muscle | score=0,00 | dice=0,00 | sets=0
+5. Жим в тренажере Хаммер | origin=catalog | tier=muscle | score=0,00 | dice=0,00 | sets=0
+TOTAL: 5

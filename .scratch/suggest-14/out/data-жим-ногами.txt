@@ -1,0 +1,4 @@
+QUERY: жим ногами
+FIXTURE: base
+EXACT: Жим ногами
+TOTAL: 1

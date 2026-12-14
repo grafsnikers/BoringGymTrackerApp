@@ -1,0 +1,8 @@
+QUERY: трицеп
+FIXTURE: base
+1. Разгибания рук на блоке | origin=catalog | tier=text | score=1,00 | dice=1,00 | sets=0
+2. Разгибания рук на блоке с канатом | origin=catalog | tier=text | score=1,00 | dice=1,00 | sets=0
+3. Разгибания ног сидя | origin=catalog | tier=text | score=0,75 | dice=0,75 | sets=0
+4. Сгибания ног лежа | origin=catalog | tier=text | score=0,50 | dice=0,50 | sets=0
+5. Подъем штанги на бицепс | origin=catalog | tier=text | score=0,50 | dice=0,50 | sets=0
+TOTAL: 5

@@ -1,0 +1,4 @@
+QUERY: присед
+FIXTURE: base
+EXACT: Приседания со штангой
+TOTAL: 1

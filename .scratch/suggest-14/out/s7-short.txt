@@ -1,0 +1,8 @@
+QUERY: жи
+FIXTURE: base
+1. Жим штанги лежа | origin=merged | tier=text | score=0,50 | dice=0,50 | sets=40
+2. Жим гантелей сидя | origin=merged | tier=text | score=0,50 | dice=0,50 | sets=7
+3. Жим штанги стоя | origin=catalog | tier=text | score=0,50 | dice=0,50 | sets=0
+4. Жим ногами | origin=catalog | tier=text | score=0,50 | dice=0,50 | sets=0
+5. Жим гантелей на наклонной скамье | origin=catalog | tier=text | score=0,50 | dice=0,50 | sets=0
+TOTAL: 5

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Suggest14Sim</RootNamespace>
+    <NoWarn>$(NoWarn);CS2008</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Реальные исходники приложения (только чтение, путь от каталога симуляции).
+         ExerciseSummary объявлен в ExerciseHistory.cs рядом с классом ExerciseHistory;
+         в формуле тикета 14 участвует только record ExerciseSummary, поэтому GymTracker.Models
+         (там объявлены заглушки Workout/Exercise/WorkoutSet) подставляется из ModelsStub.cs. -->
+    <Compile Include="../../../src/GymTracker/Services/ExerciseCatalog.cs" />
+    <Compile Include="../../../src/GymTracker/Services/ExerciseNameSuggest.cs" />
+    <Compile Include="../../../src/GymTracker/Services/ExerciseHistory.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,5 @@
+QUERY: жим леха
+FIXTURE: empty
+1. Жим штанги лежа | origin=catalog | tier=text | score=0,67 | dice=0,67 | sets=0
+2. Французский жим | origin=catalog | tier=text | score=0,67 | dice=0,67 | sets=0
+TOTAL: 2

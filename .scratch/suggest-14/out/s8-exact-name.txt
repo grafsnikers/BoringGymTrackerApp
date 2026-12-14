@@ -1,0 +1,4 @@
+QUERY: жим штанги лежа
+FIXTURE: base
+EXACT: Жим штанги лежа
+TOTAL: 1

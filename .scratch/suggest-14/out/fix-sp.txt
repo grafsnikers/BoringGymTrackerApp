@@ -1,0 +1,8 @@
+QUERY: сп
+FIXTURE: base
+1. Гиперэкстензия | origin=catalog | tier=text | score=0,50 | dice=0,00 | sets=0
+2. Тяга верхнего блока | origin=merged | tier=muscle | score=0,00 | dice=0,00 | sets=3
+3. Становая тяга | origin=catalog | tier=muscle | score=0,00 | dice=0,00 | sets=0
+4. Тяга штанги в наклоне | origin=catalog | tier=muscle | score=0,00 | dice=0,00 | sets=0
+5. Подтягивания | origin=catalog | tier=muscle | score=0,00 | dice=0,00 | sets=0
+TOTAL: 5

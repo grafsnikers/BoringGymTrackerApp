@@ -1,0 +1,8 @@
+QUERY: жим гантелей вверх
+FIXTURE: base
+1. Жим гантелей сидя | origin=merged | tier=text | score=1,00 | dice=1,00 | sets=7
+2. Жим гантелей на наклонной скамье | origin=catalog | tier=text | score=1,00 | dice=1,00 | sets=0
+3. Подъем гантелей на бицепс | origin=catalog | tier=text | score=0,56 | dice=0,56 | sets=0
+4. Махи гантелями в стороны | origin=catalog | tier=text | score=0,44 | dice=0,44 | sets=0
+5. Тяга гантели в наклоне | origin=catalog | tier=text | score=0,38 | dice=0,38 | sets=0
+TOTAL: 5

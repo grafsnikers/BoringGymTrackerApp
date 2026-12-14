@@ -1,0 +1,4 @@
+QUERY: присед
+FIXTURE: dupes
+1. Приседания со штангой | origin=merged | tier=text | score=1,00 | dice=1,00 | sets=12
+TOTAL: 1

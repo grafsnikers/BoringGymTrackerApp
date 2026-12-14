@@ -1,0 +1,51 @@
+QUERY: жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим жим 
+FIXTURE: orphans
+1. Французский жим | origin=catalog | tier=text | score=0,75 | dice=0,75 | sets=0
+2. Жим гантелей на наклонной скамье | origin=catalog | tier=text | score=0,75 | dice=0,75 | sets=0
+3. Жим штанги лежа | origin=merged | tier=text | score=0,50 | dice=0,50 | sets=40
+4. Жим гантелей сидя | origin=merged | tier=text | score=0,50 | dice=0,50 | sets=7
+5. жим дома | origin=history | tier=text | score=0,50 | dice=0,50 | sets=5
+TOTAL: 5
+--- DEBUG: all candidates (before sort/truncate) ---
+CANDIDATE [text] #0 Жим штанги лежа | score=0,50 | dice=0,40
+CANDIDATE [below] #1 Приседания со штангой | score=0,00 | dice=0,00
+CANDIDATE [below] #2 Становая тяга | score=0,00 | dice=0,00
+CANDIDATE [below] #3 Тяга верхнего блока | score=0,00 | dice=0,00
+CANDIDATE [text] #4 Жим штанги стоя | score=0,50 | dice=0,40
+CANDIDATE [below] #5 Тяга штанги в наклоне | score=0,00 | dice=0,00
+CANDIDATE [below] #6 Махи гантелями в стороны | score=0,00 | dice=0,00
+CANDIDATE [below] #7 Разгибания ног сидя | score=0,00 | dice=0,00
+CANDIDATE [text] #8 Жим ногами | score=0,50 | dice=0,33
+CANDIDATE [below] #9 Подъем штанги на бицепс | score=0,00 | dice=0,00
+CANDIDATE [below] #10 Разгибания рук на блоке | score=0,00 | dice=0,00
+CANDIDATE [text] #11 Жим гантелей на наклонной скамье | score=0,75 | dice=0,25
+CANDIDATE [below] #12 Подъем гантелей на бицепс | score=0,00 | dice=0,00
+CANDIDATE [below] #13 Подтягивания | score=0,00 | dice=0,00
+CANDIDATE [below] #14 Тяга блока к поясу сидя | score=0,00 | dice=0,00
+CANDIDATE [below] #15 Разгибания рук на блоке с канатом | score=0,00 | dice=0,00
+CANDIDATE [below] #16 Сгибания ног лежа | score=0,00 | dice=0,00
+CANDIDATE [below] #17 Тяга гантели в наклоне | score=0,00 | dice=0,00
+CANDIDATE [text] #18 Жим гантелей сидя | score=0,50 | dice=0,21
+CANDIDATE [below] #19 Румынская тяга | score=0,00 | dice=0,00
+CANDIDATE [below] #20 Сгибания ног сидя | score=0,00 | dice=0,00
+CANDIDATE [below] #21 Молотковые сгибания | score=0,00 | dice=0,00
+CANDIDATE [below] #22 Отжимания на брусьях | score=0,25 | dice=0,09
+CANDIDATE [below] #23 Скручивания | score=0,00 | dice=0,00
+CANDIDATE [below] #24 Планка | score=0,00 | dice=0,00
+CANDIDATE [below] #25 Гиперэкстензия | score=0,00 | dice=0,00
+CANDIDATE [below] #26 Подъем ног в висе | score=0,00 | dice=0,00
+CANDIDATE [text] #27 Жим ногами в тренажере | score=0,50 | dice=0,33
+CANDIDATE [below] #28 Сведения ног в тренажере | score=0,00 | dice=0,00
+CANDIDATE [below] #29 Разведения ног в тренажере | score=0,00 | dice=0,00
+CANDIDATE [below] #30 Ягодичный мост | score=0,00 | dice=0,00
+CANDIDATE [below] #31 Подъем на носки стоя | score=0,00 | dice=0,00
+CANDIDATE [below] #32 Подъем на носки сидя | score=0,00 | dice=0,00
+CANDIDATE [below] #33 Кроссовер (сведения в кроссовере) | score=0,00 | dice=0,00
+CANDIDATE [text] #34 Французский жим | score=0,75 | dice=0,27
+CANDIDATE [below] #35 Тяга Т-грифа | score=0,00 | dice=0,00
+CANDIDATE [below] #36 Шраги со штангой | score=0,00 | dice=0,00
+CANDIDATE [below] #37 Обратные разведения в наклоне | score=0,00 | dice=0,00
+CANDIDATE [below] #38 Выпады с гантелями | score=0,00 | dice=0,00
+CANDIDATE [text] #39 Жим в тренажере Хаммер | score=0,50 | dice=0,33
+CANDIDATE [text] orphan жим дома | score=0,50 | dice=0,40 | sets=5
+CANDIDATE [below] orphan гребной тренажер | score=0,00 | dice=0,00 | sets=2

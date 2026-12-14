@@ -1,0 +1,8 @@
+QUERY: жим дом
+FIXTURE: orphans
+1. жим дома | origin=history | tier=text | score=1,00 | dice=0,91 | sets=5
+2. Жим штанги лежа | origin=merged | tier=text | score=0,40 | dice=0,36 | sets=40
+3. Жим гантелей сидя | origin=merged | tier=text | score=0,40 | dice=0,20 | sets=7
+4. Жим штанги стоя | origin=catalog | tier=text | score=0,40 | dice=0,36 | sets=0
+5. Жим ногами | origin=catalog | tier=text | score=0,40 | dice=0,31 | sets=0
+TOTAL: 5

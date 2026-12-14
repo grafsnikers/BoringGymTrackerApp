@@ -1,0 +1,4 @@
+QUERY: приседания
+FIXTURE: dupes
+EXACT: Приседания со штангой
+TOTAL: 1

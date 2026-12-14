@@ -1,0 +1,4 @@
+QUERY: ЖИМ ЛЕЖА
+FIXTURE: base
+EXACT: Жим штанги лежа
+TOTAL: 1

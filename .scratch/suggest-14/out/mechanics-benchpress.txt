@@ -1,0 +1,49 @@
+QUERY: бенчпресс
+FIXTURE: base
+1. Жим штанги лежа | origin=merged | tier=text | score=0,71 | dice=0,71 | sets=40
+2. Жим гантелей сидя | origin=merged | tier=text | score=0,43 | dice=0,43 | sets=7
+3. Жим ногами | origin=catalog | tier=text | score=0,43 | dice=0,43 | sets=0
+4. Жим ногами в тренажере | origin=catalog | tier=text | score=0,43 | dice=0,43 | sets=0
+5. Жим в тренажере Хаммер | origin=catalog | tier=text | score=0,43 | dice=0,43 | sets=0
+TOTAL: 5
+--- DEBUG: all candidates (before sort/truncate) ---
+CANDIDATE [text] #0 Жим штанги лежа | score=0,71 | dice=0,67
+CANDIDATE [below] #1 Приседания со штангой | score=0,00 | dice=0,00
+CANDIDATE [below] #2 Становая тяга | score=0,00 | dice=0,00
+CANDIDATE [below] #3 Тяга верхнего блока | score=0,00 | dice=0,00
+CANDIDATE [below] #4 Жим штанги стоя | score=0,00 | dice=0,00
+CANDIDATE [below] #5 Тяга штанги в наклоне | score=0,00 | dice=0,00
+CANDIDATE [below] #6 Махи гантелями в стороны | score=0,00 | dice=0,00
+CANDIDATE [below] #7 Разгибания ног сидя | score=0,00 | dice=0,00
+CANDIDATE [text] #8 Жим ногами | score=0,43 | dice=0,43
+CANDIDATE [below] #9 Подъем штанги на бицепс | score=0,00 | dice=0,00
+CANDIDATE [below] #10 Разгибания рук на блоке | score=0,00 | dice=0,00
+CANDIDATE [below] #11 Жим гантелей на наклонной скамье | score=0,00 | dice=0,00
+CANDIDATE [below] #12 Подъем гантелей на бицепс | score=0,00 | dice=0,00
+CANDIDATE [below] #13 Подтягивания | score=0,00 | dice=0,00
+CANDIDATE [below] #14 Тяга блока к поясу сидя | score=0,00 | dice=0,00
+CANDIDATE [below] #15 Разгибания рук на блоке с канатом | score=0,00 | dice=0,00
+CANDIDATE [below] #16 Сгибания ног лежа | score=0,00 | dice=0,00
+CANDIDATE [below] #17 Тяга гантели в наклоне | score=0,00 | dice=0,00
+CANDIDATE [text] #18 Жим гантелей сидя | score=0,43 | dice=0,32
+CANDIDATE [below] #19 Румынская тяга | score=0,00 | dice=0,00
+CANDIDATE [below] #20 Сгибания ног сидя | score=0,00 | dice=0,00
+CANDIDATE [below] #21 Молотковые сгибания | score=0,00 | dice=0,00
+CANDIDATE [below] #22 Отжимания на брусьях | score=0,00 | dice=0,00
+CANDIDATE [muscle] #23 Скручивания | score=0,43 | dice=0,24
+CANDIDATE [muscle] #24 Планка | score=0,43 | dice=0,30
+CANDIDATE [below] #25 Гиперэкстензия | score=0,00 | dice=0,00
+CANDIDATE [muscle] #26 Подъем ног в висе | score=0,00 | dice=0,00
+CANDIDATE [text] #27 Жим ногами в тренажере | score=0,43 | dice=0,43
+CANDIDATE [below] #28 Сведения ног в тренажере | score=0,00 | dice=0,00
+CANDIDATE [below] #29 Разведения ног в тренажере | score=0,00 | dice=0,00
+CANDIDATE [below] #30 Ягодичный мост | score=0,00 | dice=0,00
+CANDIDATE [below] #31 Подъем на носки стоя | score=0,00 | dice=0,00
+CANDIDATE [below] #32 Подъем на носки сидя | score=0,00 | dice=0,00
+CANDIDATE [below] #33 Кроссовер (сведения в кроссовере) | score=0,00 | dice=0,00
+CANDIDATE [below] #34 Французский жим | score=0,00 | dice=0,00
+CANDIDATE [below] #35 Тяга Т-грифа | score=0,00 | dice=0,00
+CANDIDATE [below] #36 Шраги со штангой | score=0,00 | dice=0,00
+CANDIDATE [below] #37 Обратные разведения в наклоне | score=0,00 | dice=0,00
+CANDIDATE [below] #38 Выпады с гантелями | score=0,00 | dice=0,00
+CANDIDATE [text] #39 Жим в тренажере Хаммер | score=0,43 | dice=0,35

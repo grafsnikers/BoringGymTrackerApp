@@ -1,0 +1,4 @@
+QUERY: присед
+FIXTURE: empty
+1. Приседания со штангой | origin=catalog | tier=text | score=1,00 | dice=1,00 | sets=0
+TOTAL: 1

@@ -1,0 +1,4 @@
+QUERY: жим дома
+FIXTURE: orphans
+EXACT: жим дома
+TOTAL: 1
