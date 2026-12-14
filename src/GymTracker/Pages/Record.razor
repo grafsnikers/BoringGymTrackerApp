@@ -81,9 +81,14 @@ else
                 <div class="set-field">
                     @* oninput, а не onchange: «+»/«−» тапается сразу после ввода,
                        а onchange приходит лишь с blur — кнопка взяла бы устаревший текст *@
-                    <input type="text" inputmode="decimal" class="form-control" @bind:event="oninput"
-                           @bind="_inputs[index].Weight" data-weight="true"
-                           placeholder="@Hint(index).Weight" />
+                    @* Обёртка input-wrap: суффикс «кг» справа внутри поля (решение
+                       владельца 2026-12-14) — фон, ввода не перехватывает *@
+                    <div class="input-wrap">
+                        <input type="text" inputmode="decimal" class="form-control" @bind:event="oninput"
+                               @bind="_inputs[index].Weight" data-weight="true"
+                               placeholder="@Hint(index).Weight" />
+                        <span class="input-suffix" aria-hidden="true">кг</span>
+                    </div>
                     <div class="set-step">
                         <button type="button" class="btn-step" aria-label="Вес: минус 1 кг"
                                 @onclick="@(() => StepWeight(index, -1))">−</button>
@@ -154,13 +159,15 @@ else
         public string Reps { get; set; } = string.Empty;
     }
 
-    private const string WeightPlaceholder = "Вес, кг";
+    // Единицы веса — не в тексте placeholder'а, а суффиксом «кг» внутри поля (справа)
+    private const string WeightPlaceholder = "Вес";
     private const string RepsPlaceholder = "Повторы";
 
     /// <summary>
-    /// Подсказка (placeholder) полей ввода упражнения (тикет 07): «60 × 8» —
-    /// последний подход прошлой тренировки, если у упражнения ещё нет подходов.
-    /// Иначе — привычные «Вес, кг» / «Повторы»: либо предзаполнение тикета 06
+    /// Подсказки (placeholder) полей ввода упражнения по отдельности (тикет 07,
+    /// решение владельца 2026-12-14): вес — «60», повторения — «8» — последний
+    /// подход прошлой тренировки, если у упражнения ещё нет подходов.
+    /// Иначе — привычные «Вес» / «Повторы»: либо предзаполнение тикета 06
     /// уже дало числа, либо прошлой тренировки с этим упражнением нет.
     /// </summary>
     private (string Weight, string Reps) Hint(int exerciseIndex)
@@ -172,10 +179,10 @@ else
         }
 
         var last = ExerciseHistory.LastSetBefore(_history, exercise.Name, _workout.Date);
-        var hint = SetPrefill.PlaceholderHint(last);
+        var hint = SetPrefill.PlaceholderHints(last);
         return hint is null
             ? (WeightPlaceholder, RepsPlaceholder)
-            : (hint, hint); // одно и то же число в обоих полях: вес и повторы подхода
+            : (hint.Value.Weight, hint.Value.Reps);
     }
 
     protected override void OnInitialized()

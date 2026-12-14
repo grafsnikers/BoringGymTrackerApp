@@ -43,12 +43,21 @@ public static class SetPrefill
     }
 
     /// <summary>
-    /// Подсказка (placeholder) полей ввода упражнения (тикет 07): «60 × 8» —
-    /// последний подход прошлой тренировки (его выбирает
+    /// Подсказки (placeholder) полей ввода упражнения по отдельности (тикет 07,
+    /// решение владельца 2026-12-14): поле веса — «60», поле повторений — «8»
+    /// (последний подход прошлой тренировки, его выбирает
     /// <see cref="ExerciseHistory.LastSetBefore"/>), если подходов у упражнения
     /// ещё нет; null — подсказывать нечем (прошлой тренировки нет), поля
-    /// остаются как раньше.
+    /// остаются как раньше. Общая строка «60 × 8» в оба поля отменена: в узком
+    /// поле «20 × 10» читается как одно число.
     /// </summary>
-    public static string? PlaceholderHint(WorkoutSet? lastSet, CultureInfo? culture = null) =>
-        lastSet is null ? null : $"{WeightText(lastSet.Weight, culture)} × {RepsText(lastSet.Reps)}";
+    public static (string Weight, string Reps)? PlaceholderHints(WorkoutSet? lastSet, CultureInfo? culture = null)
+    {
+        if (lastSet is null)
+        {
+            return null;
+        }
+
+        return (WeightText(lastSet.Weight, culture), RepsText(lastSet.Reps));
+    }
 }

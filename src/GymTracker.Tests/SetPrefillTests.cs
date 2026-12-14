@@ -88,18 +88,28 @@ public class SetPrefillTests
     }
 
     [Fact]
-    public void PlaceholderHint_FormatsLastSet()
+    public void PlaceholderHints_SeparateFields_WeightInWeight_RepsInReps()
     {
-        // подсказка (тикет 07) форматируется тем же правилом, что и значения:
-        // целый вес — «60,5 × 5» для дробного, «60 × 8» для целого
-        Assert.Equal("60 × 8", SetPrefill.PlaceholderHint(new WorkoutSet { Weight = 60m, Reps = 8 }, Ru));
-        Assert.Equal("60,5 × 5", SetPrefill.PlaceholderHint(new WorkoutSet { Weight = 60.5m, Reps = 5 }, Ru));
+        // подсказки (тикет 07) по полям раздельно — решение владельца 2026-12-14:
+        // в поле веса одно число, в поле повторений другое (не «20 × 10» в обоих)
+        var hints = SetPrefill.PlaceholderHints(new WorkoutSet { Weight = 60m, Reps = 8 }, Ru);
+        Assert.Equal("60", hints!.Value.Weight);
+        Assert.Equal("8", hints.Value.Reps);
     }
 
     [Fact]
-    public void PlaceholderHint_NoLastSet_ReturnsNull()
+    public void PlaceholderHints_FormatsWeight_SameRuleAsValue()
+    {
+        // вес подсказки форматируется тем же правилом, что и значение: дробный — «60,5»
+        var hints = SetPrefill.PlaceholderHints(new WorkoutSet { Weight = 60.5m, Reps = 5 }, Ru);
+        Assert.Equal("60,5", hints!.Value.Weight);
+        Assert.Equal("5", hints.Value.Reps);
+    }
+
+    [Fact]
+    public void PlaceholderHints_NoLastSet_ReturnsNull()
     {
         // прошлой тренировки с упражнением нет — подсказки нет (поля как раньше)
-        Assert.Null(SetPrefill.PlaceholderHint(null));
+        Assert.Null(SetPrefill.PlaceholderHints(null));
     }
 }

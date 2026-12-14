@@ -253,6 +253,27 @@ main {
     width: 100%;
 }
 
+/* Суффикс «кг» справа внутри поля веса (решение владельца 2026-12-14): фон,
+   pointer-events: none — не перехватывает тап по полю; padding справа у инпута,
+   чтобы введённое число не заезжало под суффикс */
+.input-wrap {
+    position: relative;
+}
+
+.input-wrap .form-control {
+    padding-right: 2.4rem;
+}
+
+.input-suffix {
+    position: absolute;
+    right: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-size: .9rem;
+    pointer-events: none;
+}
+
 .set-step {
     display: flex;
     gap: 0.35rem;
