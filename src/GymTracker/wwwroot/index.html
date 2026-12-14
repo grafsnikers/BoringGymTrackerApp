@@ -9,6 +9,8 @@
     <!-- PWA: чтобы «На экран Домой» открывал приложение без панелей Safari
          (iOS 16.4+ требует манифест с display=standalone; meta-теги — для старых iOS) -->
     <link rel="manifest" href="manifest.webmanifest" />
+    <!-- iOS при «На экран Домой» берёт иконку отсюда, а не из манифеста -->
+    <link rel="apple-touch-icon" href="icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GymTracker" />
@@ -77,35 +79,6 @@
                 var el = document.activeElement;
                 if (el && typeof el.blur === 'function') {
                     el.blur();
-                }
-            };
-            window.gymtracker.isFullscreen = function () {
-                return !!document.fullscreenElement;
-            };
-            // iOS Safari: обычный Fullscreen API не поддерживается в веб-контексте —
-            // если iOS 16.4+, используем Standalone (PWA) режим; если его нет,
-            // показываем инструкцию «Добавить на экран Домой» в alert.
-            var fsSupported = !!(document.documentElement.requestFullscreen);
-            window.gymtracker.toggleFullscreen = function () {
-                if (document.fullscreenElement) {
-                    document.exitFullscreen();
-                    return;
-                }
-                if (!fsSupported) {
-                    // iOS: показываем инструкцию
-                    if (window.navigator.standalone) {
-                        // уже в standalone — выходим через history.back()
-                        window.history.back();
-                    } else {
-                        alert('Для полноэкранного режима на iPhone:\n\n' +
-                              '1. Нажмите кнопку «Поделиться» (□↑) внизу Safari\n' +
-                              '2. Прокрутите вниз и выберите «На экран «Домой»»\n' +
-                              '3. Откройте GymTracker с рабочего стола — интерфейс будет без панелей Safari');
-                    }
-                } else {
-                    document.documentElement.requestFullscreen().catch(function (e) {
-                        console.warn('Fullscreen недоступен: ' + e.message);
-                    });
                 }
             };
         })();

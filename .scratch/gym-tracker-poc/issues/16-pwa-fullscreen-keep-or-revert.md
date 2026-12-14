@@ -2,7 +2,7 @@
 
 Labels: wayfinder:grilling
 Type: grilling
-Status: open
+Status: resolved
 Blocked by: —
 AFK: нет (HITL — grilling, вопрос владельцу)
 
@@ -38,3 +38,21 @@ AFK: нет (HITL — grilling, вопрос владельцу)
 - Если оставить: изменения кода не нужны; запись в карте содержит файлы/строки из списка выше.
 
 Источник: ревью 2026-12-14 (находка P1)
+
+## Answer
+
+**Решение владельца (grilling, 2026-12-14): смешанное — манифест оставить, fullscreen-кнопку откатить; хвост icon-192.png закрыт подключением к манифесту.**
+
+1. **PWA-манифест остаётся** (вариант 3 тикета): `manifest.webmanifest` + meta-теги в index.html — основа «На экран Домой» на iOS без панелей Safari.
+2. **Fullscreen-кнопка откатана** (на iPhone она давала лишь alert-инструкцию «Добавить на экран Домой», в standalone-режиме избыточна; на десктопе POC не нужна):
+   - `Pages/Record.razor` — убраны кнопка ⛶ и обёртка `.page-title-row` (заголовок теперь просто `<h1 class="page-title">`, как на остальных страницах);
+   - `wwwroot/index.html` — убраны хелперы `gymtracker.isFullscreen` / `toggleFullscreen` (+ `fsSupported`, alert-инструкция iOS);
+   - `wwwroot/css/app.css` — убраны `.page-title-row`, `.page-title-row .page-title`, `.btn-fs` (`.page-title` сохранил `margin-bottom: 1rem` — отступ вёрстки идентичен).
+3. **icon-192.png подключён к манифесту**: файл 192×192 лежал в wwwroot без применения, пока манифест указывал на favicon.png 32×32 (крошечная иконка ярлыка). Теперь `icons[0] = { src: icon-192.png, sizes: "192x192" }`; favicon.png остаётся иконкой вкладки браузера.
+4. **Добавлен `<link rel="apple-touch-icon" href="icon-192.png" />`** в index.html: iOS при «На экран Домой» берёт иконку оттуда, а не из манифеста (иначе — скриншот страницы).
+
+**Проверка** (верификация тремя агентами, workflow `verify-ticket-16`): build 0/0; `dotnet test src/GymTracker.Tests` — 222/222 зелёных; grep по src/тестам/README/GLOSSARY не находит `toggleFullscreen|isFullscreen|btn-fs|page-title-row|⛶`; manifest — валидный JSON, sizes соответствует реальному PNG; live-смоун (драйвер run-gymtracker + playwright-скрипт `.scratch/verify-16/check-record.mjs`, viewport 390×844): /record рендерится, `.btn-fs`/`.page-title-row` в DOM count=0, `window.gymtracker.toggleFullscreen`/`isFullscreen` === undefined, manifest.webmanifest / icon-192.png / favicon.png → 200, console errors пустые, exit 0; адверсарий по диффу регрессий не нашёл.
+
+**Известный хвост (принят, не блок)**: в манифесте только одна иконка 192×192 — без 512×512 и maskable. Для iOS-сценария POC достаточно (apple-touch-icon + манифест); если PWA когда-нибудь ставится на Android — добавить вариант 512×512. Также iOS может наложить глос на иконку (нет `-precomposed`-варианта) — косметика.
+
+Изменения не закоммичены на момент записи resolution (коммит — по команде владельца).
