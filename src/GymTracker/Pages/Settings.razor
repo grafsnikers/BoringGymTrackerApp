@@ -50,8 +50,10 @@
 
     <div class="mb-3">
         <label class="form-label">Владелец репозитория (owner)</label>
-        <input class="form-control" @bind="_owner"
-               placeholder="login или организация; пусто — login определится из токена автоматически" />
+        @* решение владельца 2026-12-14: owner не редактируется вручную —
+           значение подставляется из токена (логика SettingsSaver) *@
+        <input class="form-control" @bind="_owner" disabled readonly
+               placeholder="определяется из токена автоматически" />
     </div>
 
     <div class="mb-3">
