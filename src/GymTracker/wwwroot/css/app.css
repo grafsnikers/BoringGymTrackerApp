@@ -302,6 +302,31 @@ main {
     margin-top: 0.5rem;
 }
 
+/* Подсказки названий упражнений (тикет 09): список под полем «Новое упражнение»,
+   кнопки под пальцем (мин. 44 px, как .btn-step), тап подставляет имя в поле */
+.suggest-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+}
+
+.suggest-item {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.4rem 0.75rem;
+    text-align: left;
+    background-color: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 0.95rem;
+}
+
+.suggest-item:active {
+    background-color: var(--border);
+}
+
 .input-error {
     color: var(--danger);
     font-size: 0.85rem;

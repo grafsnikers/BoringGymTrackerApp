@@ -114,8 +114,23 @@ else
 
     <div class="card-dark">
         <label class="form-label">Новое упражнение</label>
-        <input class="form-control" @bind="_exerciseName" placeholder="Например: жим лежа"
-               @onkeydown="OnExerciseNameKeydownAsync" />
+        @* oninput, а не onchange: подсказки (тикет 09) появляются по мере ввода *@
+        <input class="form-control" @bind:event="oninput" @bind="_exerciseName"
+               placeholder="Например: жим лежа" @onkeydown="OnExerciseNameKeydownAsync" />
+
+        @* Подсказки названий (тикет 09): тап подставляет каноническое имя и
+           закрывает клавиатуру — «+ Добавить упражнение» под пальцем *@
+        @if (Suggestions.Count > 0)
+        {
+            <div class="suggest-list" aria-label="Похожие упражнения">
+                @foreach (var suggestion in Suggestions)
+                {
+                    <button type="button" class="suggest-item"
+                            @onclick="@(() => PickSuggestion(suggestion))">@suggestion.Name</button>
+                }
+            </div>
+        }
+
         <button class="btn btn-primary btn-lg-block mt-2" @onclick="AddExerciseAsync">
             + Добавить упражнение
         </button>
@@ -143,6 +158,21 @@ else
 
     private string _exerciseName = string.Empty;
     private string? _inputError;
+
+    // Кандидаты подсказок названия упражнения (тикет 09): уже загруженные
+    // тренировки, новых запросов к GitHub нет. Пусты, если загрузка не удалась
+    // или не завершилась — тогда подсказок просто нет, поле работает как раньше.
+    private IReadOnlyList<ExerciseSummary> _candidates = [];
+
+    // Текст, после тапа по подсказке для которого список скрыт: имя уже
+    // подставлено, «похожие» к нему не нужны. Пока ввод не изменится — скрыто.
+    private string? _suggestionsHiddenFor;
+
+    /// <summary>Подсказки для текущего ввода (чистый <see cref="ExerciseNameSuggest"/>).</summary>
+    private IReadOnlyList<ExerciseSummary> Suggestions =>
+        _suggestionsHiddenFor == _exerciseName
+            ? []
+            : ExerciseNameSuggest.Suggest(_candidates, _exerciseName);
 
     // Поля ввода подхода — ОТДЕЛЬНЫЕ для каждого упражнения: _inputs[i]
     // соответствует _workout.Exercises[i]. Списки добавляются синхронно,
@@ -201,6 +231,8 @@ else
         {
             var workouts = await Github.ListWorkoutsAsync();
             _history = workouts;
+            // Тот же список — кандидаты подсказок названия упражнения (тикет 09)
+            _candidates = ExerciseHistory.ListExercises(workouts);
             var today = workouts.FirstOrDefault(w => w.Date.Date == DateTime.Today);
             if (today is not null)
             {
@@ -266,6 +298,7 @@ else
 
         _workout.Exercises.Add(new Exercise { Name = name });
         _exerciseName = string.Empty;
+        _suggestionsHiddenFor = null; // поле очищено — подсказки снова по вводу
 
         // У нового упражнения свои пустые поля ввода: подходов ещё нет —
         // предзаполнять нечем (решение тикета 06)
@@ -392,6 +425,32 @@ else
         finally
         {
             _retryBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Тап по подсказке (тикет 09): в поле — каноническое имя упражнения (написание
+    /// из самой свежей тренировки, а не то, что напечатал пользователь), список
+    /// скрывается до изменения ввода, клавиатура закрывается — «+ Добавить
+    /// упражнение» остаётся под пальцем. Enter по-прежнему добавляет то, что в поле.
+    /// </summary>
+    private async Task PickSuggestion(ExerciseSummary suggestion)
+    {
+        _inputError = null;
+        _exerciseName = suggestion.Name;
+        _suggestionsHiddenFor = suggestion.Name;
+        await BlurActiveAsync();
+    }
+
+    private async Task BlurActiveAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("gymtracker.blurActive");
+        }
+        catch (JSException)
+        {
+            // косметика: если JS недоступен, поле просто останется в фокусе
         }
     }
 

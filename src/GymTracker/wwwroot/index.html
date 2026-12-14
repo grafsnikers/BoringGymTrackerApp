@@ -69,6 +69,14 @@
             window.gymtracker.activeValue = function () {
                 return document.activeElement ? document.activeElement.value : null;
             };
+            // Снять фокус с активного поля (тап по подсказке названия упражнения,
+            // тикет 09): клавиатура убирается, кнопка «+ Добавить упражнение» под пальцем.
+            window.gymtracker.blurActive = function () {
+                var el = document.activeElement;
+                if (el && typeof el.blur === 'function') {
+                    el.blur();
+                }
+            };
             window.gymtracker.isFullscreen = function () {
                 return !!document.fullscreenElement;
             };
