@@ -18,7 +18,7 @@ public static class SetPrefill
     {
         culture ??= CultureInfo.CurrentCulture;
         return weight == decimal.Truncate(weight)
-            ? ((long)weight).ToString(culture)
+            ? weight.ToString("0", culture) // «0» — целое без десятичной части; без приведения к long (OverflowException на весах > long.MaxValue)
             : weight.ToString(culture);
     }
 

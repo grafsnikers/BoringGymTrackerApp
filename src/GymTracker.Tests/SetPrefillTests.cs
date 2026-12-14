@@ -38,6 +38,14 @@ public class SetPrefillTests
     }
 
     [Fact]
+    public void WeightText_HugeIntegerWeight_FormatsWithoutOverflow()
+    {
+        // вес за пределами long (валидация принимает любой decimal ≥ 0): форматирование
+        // не должно давать переполнение приведением к long — «99999999999999999999», а не «-9223372036854775808»
+        Assert.Equal("99999999999999999999", SetPrefill.WeightText(99999999999999999999m, Ru));
+    }
+
+    [Fact]
     public void WeightText_Zero_ReturnsZero()
     {
         // нулевой вес (допустим при валидации ≥ 0) — «0»
