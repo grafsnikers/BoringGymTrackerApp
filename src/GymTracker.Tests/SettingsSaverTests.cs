@@ -44,7 +44,16 @@ public class SettingsSaverTests
 
         savedToken ??= token;
 
-        return new(token, savedToken, tokenSaved, savedOwner, owner, repo, branch);
+        return new SettingsSaveInput
+        {
+            TokenInput = token,
+            SavedToken = savedToken,
+            TokenSaved = tokenSaved,
+            SavedOwner = savedOwner,
+            OwnerInput = owner,
+            RepoInput = repo,
+            BranchInput = branch,
+        };
     }
 
     [Fact]

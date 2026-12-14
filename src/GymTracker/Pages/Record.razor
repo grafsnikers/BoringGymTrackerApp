@@ -46,10 +46,8 @@ else
         📅 @_workout.Date.ToString("D") — сегодня, дата подставляется автоматически
     </div>
 
-    @for (var i = 0; i < _workout.Exercises.Count; i++)
+    @foreach (var exercise in _workout.Exercises)
     {
-        var exercise = _workout.Exercises[i];
-        var index = i; // локальная копия: замыкание @onclick должно захватить значение, а не переменную цикла
         <div class="card-dark">
             <div class="exercise-name">💪 @exercise.Name</div>
 
@@ -75,30 +73,30 @@ else
                        владельца 2026-12-14) — фон, ввода не перехватывает *@
                     <div class="input-wrap">
                         <input type="text" inputmode="decimal" class="form-control" @bind:event="oninput"
-                               @bind="_inputs[index].Weight" data-weight="true"
-                               placeholder="@Hint(index).Weight" />
+                               @bind="_inputs[exercise].Weight" data-weight="true"
+                               placeholder="@Hint(exercise).Weight" />
                         <span class="input-suffix" aria-hidden="true">кг</span>
                     </div>
                     <div class="set-step">
                         <button type="button" class="btn-step" aria-label="Вес: минус 1 кг"
-                                @onclick="@(() => StepWeight(index, -1))">−</button>
+                                @onclick="@(() => StepWeight(exercise, -1))">−</button>
                         <button type="button" class="btn-step" aria-label="Вес: плюс 1 кг"
-                                @onclick="@(() => StepWeight(index, 1))">+</button>
+                                @onclick="@(() => StepWeight(exercise, 1))">+</button>
                     </div>
                 </div>
                 <div class="set-field">
                     <input type="text" inputmode="numeric" class="form-control" @bind:event="oninput"
-                           @bind="_inputs[index].Reps" placeholder="@Hint(index).Reps" />
+                           @bind="_inputs[exercise].Reps" placeholder="@Hint(exercise).Reps" />
                     <div class="set-step">
                         <button type="button" class="btn-step" aria-label="Повторы: минус 1"
-                                @onclick="@(() => StepReps(index, -1))">−</button>
+                                @onclick="@(() => StepReps(exercise, -1))">−</button>
                         <button type="button" class="btn-step" aria-label="Повторы: плюс 1"
-                                @onclick="@(() => StepReps(index, 1))">+</button>
+                                @onclick="@(() => StepReps(exercise, 1))">+</button>
                     </div>
                 </div>
             </div>
             <button class="btn btn-primary btn-lg-block set-add"
-                    @onclick="@(() => AddSet(exercise, index))">+ Подход</button>
+                    @onclick="@(() => AddSet(exercise))">+ Подход</button>
         </div>
     }
 
@@ -120,9 +118,12 @@ else
                     <button type="button" class="suggest-item"
                             @onclick="@(() => PickSuggestion(suggestion))">
                         <span class="suggest-item-name">@suggestion.Display</span>
-                        @if (suggestion.Origin != ExerciseSuggestionOrigin.History)
+                        @* Подпись мышечных групп — готовая строка из самой подсказки
+                           (тикет 21): страница не знает про индексы каталога.
+                           У сироты групп нет — подпись не рисуется *@
+                        @if (!string.IsNullOrEmpty(suggestion.MuscleLabel))
                         {
-                            <span class="suggest-item-muscle">@string.Join(" · ", CatalogMuscleGroups(suggestion))</span>
+                            <span class="suggest-item-muscle">@suggestion.MuscleLabel</span>
                         }
                     </button>
                 }
@@ -175,22 +176,13 @@ else
             ? []
             : ExerciseNameSuggest.Suggest(_candidates, _exerciseName);
 
-    /// <summary>
-    /// Мышечные группы кандидата для подписи под названием (тикет 14): для
-    /// слияния — записи каталога, в которую слилось имя истории; иначе — самой
-    /// записи каталога. У сироты групп нет (истории muscle_group не знает) —
-    /// подпись не рисуется.
-    /// </summary>
-    private static IReadOnlyList<string> CatalogMuscleGroups(ExerciseSuggestion suggestion)
-    {
-        var index = suggestion.CatalogIndex;
-        return index < ExerciseCatalog.All.Count ? ExerciseCatalog.All[index].MuscleGroup : [];
-    }
-
-    // Поля ввода подхода — ОТДЕЛЬНЫЕ для каждого упражнения: _inputs[i]
-    // соответствует _workout.Exercises[i]. Списки добавляются синхронно,
-    // упражнения не удаляются — индексы не разъезжаются.
-    private readonly List<SetInputs> _inputs = new();
+    // Поля ввода подхода — ОТДЕЛЬНЫЕ для каждого упражнения. Ключ — сам объект
+    // упражнения (тикет 21, находка S6): раньше это был параллельный список
+    // _inputs[i] ↔ _workout.Exercises[i], и верность держалась на инварианте
+    // «списки добавляются синхронно, упражнения не удаляются». По объекту
+    // ключа инварианта нет: поля не могут принадлежать чужому упражнению,
+    // индекс держать и протаскивать через обработчики не нужно.
+    private readonly Dictionary<Exercise, SetInputs> _inputs = new();
 
     // Список сохранённых тренировок — источник подсказки последнего подхода
     // (тикет 07). Пуст, пока загрузка не удалась или не завершилась.
@@ -213,9 +205,8 @@ else
     /// Иначе — привычные «Вес» / «Повторы»: либо предзаполнение тикета 06
     /// уже дало числа, либо прошлой тренировки с этим упражнением нет.
     /// </summary>
-    private (string Weight, string Reps) Hint(int exerciseIndex)
+    private (string Weight, string Reps) Hint(Exercise exercise)
     {
-        var exercise = _workout.Exercises[exerciseIndex];
         if (exercise.Sets.Count > 0)
         {
             return (WeightPlaceholder, RepsPlaceholder);
@@ -268,7 +259,7 @@ else
                     // последний подход — в том числе записанный до перезагрузки
                     // страницы; у упражнения без подходов поля остаются пустыми
                     var texts = SetPrefill.InputTexts(exercise);
-                    _inputs.Add(new SetInputs { Weight = texts.Weight, Reps = texts.Reps });
+                    _inputs[copy] = new SetInputs { Weight = texts.Weight, Reps = texts.Reps };
                 }
             }
         }
@@ -311,23 +302,24 @@ else
             return;
         }
 
-        _workout.Exercises.Add(new Exercise { Name = name });
+        var added = new Exercise { Name = name };
+        _workout.Exercises.Add(added);
         _exerciseName = string.Empty;
         _suggestionsHiddenFor = null; // поле очищено — подсказки снова по вводу
 
         // У нового упражнения свои пустые поля ввода: подходов ещё нет —
         // предзаполнять нечем (решение тикета 06)
-        _inputs.Add(new SetInputs());
+        _inputs[added] = new SetInputs();
         _autosaver.NotifyChanged(_workout);
 
         // Новое упражнение — в конце списка, фокус на его поле «Вес»
         await FocusWeightAsync(_workout.Exercises.Count - 1, _workout.Exercises.Count);
     }
 
-    private void AddSet(Exercise exercise, int exerciseIndex)
+    private void AddSet(Exercise exercise)
     {
         _inputError = null;
-        var inputs = _inputs[exerciseIndex]; // поля ввода именно этого упражнения
+        var inputs = _inputs[exercise]; // поля ввода именно этого упражнения
 
         // Пустое поле = согласиться с подсказкой (тикет 07): «+ Подход» у первого
         // подхода записывает последний подход прошлой тренировки. Введённые числа
@@ -378,10 +370,10 @@ else
     // Кнопки «+»/«−» (тикет 08): поправить значение поля на единицу. Шаг, границы
     // и формат — в чистом SetStepper; здесь только база для пустого поля.
     // Автосейв не дёргаем: в полях ещё не подхода — он появится по «+ Подход».
-    private void StepWeight(int exerciseIndex, int sign)
+    private void StepWeight(Exercise exercise, int sign)
     {
-        var inputs = _inputs[exerciseIndex];
-        var (baseWeight, _) = BaseValues(exerciseIndex);
+        var inputs = _inputs[exercise];
+        var (baseWeight, _) = BaseValues(exercise);
         var next = SetStepper.AdjustWeight(inputs.Weight, baseWeight, sign * SetStepper.WeightStep);
         if (next is not null)
         {
@@ -389,10 +381,10 @@ else
         }
     }
 
-    private void StepReps(int exerciseIndex, int sign)
+    private void StepReps(Exercise exercise, int sign)
     {
-        var inputs = _inputs[exerciseIndex];
-        var (_, baseReps) = BaseValues(exerciseIndex);
+        var inputs = _inputs[exercise];
+        var (_, baseReps) = BaseValues(exercise);
         var next = SetStepper.AdjustReps(inputs.Reps, baseReps, sign * SetStepper.RepsStep);
         if (next is not null)
         {
@@ -405,9 +397,8 @@ else
     /// значение — последний подход этого упражнения (тикет 06), а если подходов ещё
     /// нет — подсказка прошлой тренировки (тикет 07); null — базы нет, кнопка no-op.
     /// </summary>
-    private (decimal? Weight, int? Reps) BaseValues(int exerciseIndex)
+    private (decimal? Weight, int? Reps) BaseValues(Exercise exercise)
     {
-        var exercise = _workout.Exercises[exerciseIndex];
         if (exercise.Sets.Count > 0)
         {
             var last = exercise.Sets[^1];

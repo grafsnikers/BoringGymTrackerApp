@@ -1,14 +1,35 @@
 namespace GymTracker.Services;
 
-/// <summary>Ввод «Проверить и сохранить» на экране Настроек.</summary>
-public sealed record SettingsSaveInput(
-    string? TokenInput,
-    string? SavedToken,
-    bool TokenSaved,
-    string? SavedOwner,
-    string? OwnerInput,
-    string? RepoInput,
-    string? BranchInput);
+/// <summary>
+/// Ввод «Проверить и сохранить» на экране Настроек. Не positional record
+/// (тикет 21, находка S6 — data clump из семи однотипных полей): только
+/// именованные свойства, чтобы перестановка аргументов на вызывающем не
+/// компилировалась — «токен вместо сохранённого owner» был бы тихим багом.
+/// </summary>
+/// <param name="TokenInput">Токен из поля ввода; пустой — брать сохранённый.</param>
+/// <param name="SavedToken">Токен из хранилища (для сравнения «токен сменился»).</param>
+/// <param name="TokenSaved">Есть ли сохранённый токен вовсе.</param>
+/// <param name="SavedOwner">Owner из хранилища (не из поля: поле могло
+/// подставить дефолт appsettings.json).</param>
+/// <param name="OwnerInput">Значение поля owner.</param>
+/// <param name="RepoInput">Репозиторий из поля ввода.</param>
+/// <param name="BranchInput">Ветка из поля ввода.</param>
+public sealed class SettingsSaveInput
+{
+    public string? TokenInput { get; init; }
+
+    public string? SavedToken { get; init; }
+
+    public bool TokenSaved { get; init; }
+
+    public string? SavedOwner { get; init; }
+
+    public string? OwnerInput { get; init; }
+
+    public string? RepoInput { get; init; }
+
+    public string? BranchInput { get; init; }
+}
 
 /// <summary>Результат сохранения: значения, ушедшие в GitHubSettingsStore.</summary>
 public sealed record SettingsSaveOutcome(string Login, string Owner, string Repo, string Branch);

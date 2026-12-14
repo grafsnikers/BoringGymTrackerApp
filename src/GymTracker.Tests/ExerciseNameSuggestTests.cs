@@ -12,6 +12,12 @@ namespace GymTracker.Tests;
 /// мышечный ярус, сортировочный конвейер, канон при тапе). Чистая логика:
 /// ни GitHub, ни DOM, ни культуры машины; фикстуры истории повторяют обвязку
 /// .scratch/suggest-14/sim (оракул — выводы out/fix-*.txt).
+///
+/// Два входа (тикет 21): публичный <c>Suggest</c> — то, что показывает страница
+/// (имя, число подходов, происхождение, подпись мышечных групп); internal
+/// <c>Rank</c> — те же кандидаты с интерналом скоринга (Score, WinningDice,
+/// IsMuscleTier, CatalogIndex), им проверяется формула. Формула тикета 14
+/// тикетом 21 не менялась — менялась только видимость её полей.
 /// </summary>
 public class ExerciseNameSuggestTests
 {
@@ -153,7 +159,7 @@ public class ExerciseNameSuggestTests
         // допускает мышечный ярус уже с двух символов: «Квадрицепс» содержит
         // «кв» — записи квадрицепсной группы подсказываются. №1 — текстовый
         // Contains-хит («Разгибания НОГ»: «ног» внутри «кв»), ниже — мышечные
-        var suggestions = ExerciseNameSuggest.Suggest(Base, "кв");
+        var suggestions = ExerciseNameSuggest.Rank(Base, "кв");
 
         Assert.NotEmpty(suggestions);
         Assert.False(suggestions[0].IsMuscleTier);
@@ -166,7 +172,7 @@ public class ExerciseNameSuggestTests
     {
         // «сп» (оракул fix-sp.txt): №1 — текстовый Contains-хит «Гиперэкстензия»
         // (синоним «Разгибания спины»), ниже — мышечный ярус группы «Спина»
-        var suggestions = ExerciseNameSuggest.Suggest(Base, "сп");
+        var suggestions = ExerciseNameSuggest.Rank(Base, "сп");
 
         Assert.Equal("Гиперэкстензия", suggestions[0].Display);
         Assert.False(suggestions[0].IsMuscleTier);
@@ -236,9 +242,34 @@ public class ExerciseNameSuggestTests
     {
         // «жим ногами» на base: EXACT-совпадение с полем записи #8, SetCount равны
         // (0/0 у кандидатов) — решает индекс каталога (оракул: EXACT «Жим ногами»)
-        var only = Assert.Single(ExerciseNameSuggest.Suggest(Base, "жим ногами"));
+        var only = Assert.Single(ExerciseNameSuggest.Rank(Base, "жим ногами"));
         Assert.Equal("Жим ногами", only.Display);
         Assert.Equal(8, only.CatalogIndex);
+    }
+
+    // ---- публичная проекция: что видит страница (тикет 21, находка S7) ----
+
+    [Fact]
+    public void Suggest_MuscleLabel_ПриходитИзПодсказки()
+    {
+        // подпись мышечных групп — поле самой подсказки: /record не знает ни
+        // индексов каталога, ни того, как группы склеиваются в строку
+        var merged = Assert.Single(
+            ExerciseNameSuggest.Suggest(Base, "жим"), s => s.Display == "Жим штанги лежа");
+
+        Assert.Equal("Грудь · Трицепс · Передняя дельта", merged.MuscleLabel);
+    }
+
+    [Fact]
+    public void Suggest_Orphan_MuscleLabelПустой()
+    {
+        // у сироты muscle_group нет (истории он не знает) — подписи нет,
+        // страница её не рисует
+        var orphan = Assert.Single(
+            ExerciseNameSuggest.Suggest(Orphans, "жим дом"),
+            s => s.Origin == ExerciseSuggestionOrigin.History);
+
+        Assert.Equal(string.Empty, orphan.MuscleLabel);
     }
 
     // ---- кандидаты: слияние, сироты ----
@@ -262,7 +293,7 @@ public class ExerciseNameSuggestTests
     {
         // «жим лежа» 20 + «жим штанги лежа» 10 — оба узнают запись каталога:
         // один кандидат с суммой 30 (оракул fix-dupes-zhim.txt)
-        var suggestions = ExerciseNameSuggest.Suggest(Dupes, "жим");
+        var suggestions = ExerciseNameSuggest.Rank(Dupes, "жим");
 
         var bench = suggestions.Where(s => s.CatalogIndex == 0).ToList();
         var only = Assert.Single(bench);
@@ -277,7 +308,7 @@ public class ExerciseNameSuggestTests
         // «жим гантелей вверх» совпадает с полями двух записей — первая по
         // каталогу (#11 «Жим гантелей на наклонной скамье»); AMBIGUOUS-MERGE —
         // диагностика обвязки, в рантайме не логируется (раунд 1)
-        var suggestions = ExerciseNameSuggest.Suggest(Ambig, "жим");
+        var suggestions = ExerciseNameSuggest.Rank(Ambig, "жим");
 
         var merged = suggestions.Where(s => s.CatalogIndex == 11).ToList();
         var only = Assert.Single(merged);
@@ -290,7 +321,7 @@ public class ExerciseNameSuggestTests
     {
         // сирота «жим дома» (оракул fix-orphan-zh.txt): №3, свой SetCount,
         // мышечного яруса нет
-        var suggestions = ExerciseNameSuggest.Suggest(Orphans, "жим");
+        var suggestions = ExerciseNameSuggest.Rank(Orphans, "жим");
 
         var orphan = Assert.Single(suggestions, s => s.Origin == ExerciseSuggestionOrigin.History);
         Assert.Equal("жим дома", orphan.Display);
@@ -326,7 +357,7 @@ public class ExerciseNameSuggestTests
     {
         // «грудь» (base, оракул fix-s3): 5 записей группы, merged (40 подх.) №1;
         // текстовых кандидатов нет — весь список мышечный ярус
-        var suggestions = ExerciseNameSuggest.Suggest(Base, "грудь");
+        var suggestions = ExerciseNameSuggest.Rank(Base, "грудь");
 
         Assert.Equal(5, suggestions.Count);
         Assert.All(suggestions, s => Assert.True(s.IsMuscleTier));
@@ -343,7 +374,7 @@ public class ExerciseNameSuggestTests
         // полностью покрыты запросом (score 1.00); слоты 3–5 — триграммный шум
         // (known limitation тикета 14, принят
         // владельцем): здесь проверяем только ярусность и №1–2
-        var suggestions = ExerciseNameSuggest.Suggest(Base, "трицеп");
+        var suggestions = ExerciseNameSuggest.Rank(Base, "трицеп");
 
         Assert.Equal("Разгибания рук на блоке", suggestions[0].Display);
         Assert.Equal("Разгибания рук на блоке с канатом", suggestions[1].Display);
@@ -356,7 +387,7 @@ public class ExerciseNameSuggestTests
         // «сп» (оракул fix-sp.txt): при смешанном списке текстовый кандидат выше
         // всех мышечных независимо от SetCount (merged «Тяга верхнего блока» 3
         // подходов — всё равно ниже «Гиперэкстензия» с Contains-скром 0.5)
-        var suggestions = ExerciseNameSuggest.Suggest(Base, "сп");
+        var suggestions = ExerciseNameSuggest.Rank(Base, "сп");
 
         var tiers = suggestions.Select(s => s.IsMuscleTier).ToList();
         Assert.Equal(tiers.OrderBy(t => t), tiers); // текст → мышечный, без перемешивания
@@ -434,7 +465,7 @@ public class ExerciseNameSuggestTests
         };
         var candidates = ExerciseHistory.ListExercises(workouts);
 
-        var suggestions = ExerciseNameSuggest.Suggest(candidates, "жим леха");
+        var suggestions = ExerciseNameSuggest.Rank(candidates, "жим леха");
         var merged = Assert.Single(suggestions, s => s.CatalogIndex == 0);
         Assert.Equal("Жим штанги лежа", merged.Display); // канон каталога
         Assert.Equal(3, merged.SetCount);

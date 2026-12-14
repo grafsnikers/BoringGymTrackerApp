@@ -70,7 +70,21 @@ public static class ExerciseNameSuggest
 
     /// <summary>
     /// Подсказки для введённого текста — единый ранжированный список из истории
-    /// и каталога (формула тикета 14):
+    /// и каталога (формула тикета 14): публичная проекция <see cref="ExerciseCandidate"/>
+    /// (то, что показывает страница). Каталог берётся из <see cref="ExerciseCatalog.All"/>
+    /// — параметра нет: источник един, подменять его вызывающим некому
+    /// (тикет 21, Speculative Generality).
+    /// </summary>
+    public static IReadOnlyList<ExerciseSuggestion> Suggest(
+        IReadOnlyList<ExerciseSummary> history,
+        string? query) =>
+        Rank(history, query)
+            .Select(candidate => candidate.ToSuggestion())
+            .ToList();
+
+    /// <summary>
+    /// Тот же конвейер, но с интерналом ранжирования (скор, Dice, ярус, индекс
+    /// каталога) — для тестов формулы тикета 14; страница его не видит.
     /// <list type="number">
     /// <item><description>кандидаты: слияние имён истории с записями каталога
     /// (канон <see cref="ExerciseCatalogEntry.Name"/>, <see cref="ExerciseSummary.SetCount"/> —
@@ -87,10 +101,9 @@ public static class ExerciseNameSuggest
     /// Короткий ввод (&lt; <see cref="MinQueryLength"/>) — пустой результат;
     /// неудачная загрузка истории (пустой список) не мешает: каталог работает сам.
     /// </summary>
-    public static IReadOnlyList<ExerciseSuggestion> Suggest(
+    internal static IReadOnlyList<ExerciseCandidate> Rank(
         IReadOnlyList<ExerciseSummary> history,
-        string? query,
-        IReadOnlyList<ExerciseCatalogEntry>? catalog = null)
+        string? query)
     {
         var q = Normalize(query);
         if (q.Length < MinQueryLength)
@@ -98,8 +111,7 @@ public static class ExerciseNameSuggest
             return [];
         }
 
-        catalog ??= ExerciseCatalog.All;
-        var candidates = BuildCandidates(history, catalog, q);
+        var candidates = BuildCandidates(history, ExerciseCatalog.All, q);
 
         var exact = candidates
             .Where(c => c.TextFields.Any(field => Normalize(field) == q))
@@ -129,7 +141,7 @@ public static class ExerciseNameSuggest
     /// <summary>Индекс каталога сироты: в конце при прочих равных.</summary>
     private const int NoCatalogIndex = int.MaxValue;
 
-    private static List<ExerciseSuggestion> BuildCandidates(
+    private static List<ExerciseCandidate> BuildCandidates(
         IReadOnlyList<ExerciseSummary> history,
         IReadOnlyList<ExerciseCatalogEntry> catalog,
         string q)
@@ -161,17 +173,18 @@ public static class ExerciseNameSuggest
             }
         }
 
-        var candidates = new List<ExerciseSuggestion>(catalog.Count + history.Count);
+        var candidates = new List<ExerciseCandidate>(catalog.Count + history.Count);
         for (var i = 0; i < catalog.Count; i++)
         {
             var entry = catalog[i];
             var fields = TextFields(entry);
             var (score, dice) = ScoreFields(q, fields);
             var isText = score >= ScoreThreshold;
-            candidates.Add(new ExerciseSuggestion(
+            candidates.Add(new ExerciseCandidate(
                 entry.Name,
                 SetCount: setCounts[i],
                 Origin: setCounts[i] > 0 ? ExerciseSuggestionOrigin.Merged : ExerciseSuggestionOrigin.Catalog,
+                MuscleGroups: entry.MuscleGroup,
                 TextFields: fields,
                 Score: score,
                 WinningDice: dice,
@@ -193,10 +206,11 @@ public static class ExerciseNameSuggest
                 continue; // порог общий, мышечный ярус — только у каталога
             }
 
-            candidates.Add(new ExerciseSuggestion(
+            candidates.Add(new ExerciseCandidate(
                 summary.Name,
                 summary.SetCount,
                 ExerciseSuggestionOrigin.History,
+                [], // у сироты muscle_group нет — мышечного яруса и подписи нет
                 [summary.Name],
                 score,
                 dice,

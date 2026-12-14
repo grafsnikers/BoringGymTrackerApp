@@ -13,11 +13,11 @@
     <div class="mb-2">Тема оформления</div>
     <div class="theme-toggle" role="group" aria-label="Тема оформления">
         <button type="button" class="theme-option @(_isLight ? string.Empty : "active")"
-                @onclick="() => SwitchThemeAsync(ThemeStore.Dark)">
+                @onclick="() => SwitchThemeAsync(Theme.Dark)">
             🌙 Тёмная
         </button>
         <button type="button" class="theme-option @(_isLight ? "active" : string.Empty)"
-                @onclick="() => SwitchThemeAsync(ThemeStore.Light)">
+                @onclick="() => SwitchThemeAsync(Theme.Light)">
             ☀️ Светлая
         </button>
     </div>
@@ -136,7 +136,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _isLight = await Themes.GetAsync() == ThemeStore.Light;
+        _isLight = await Themes.GetAsync() == Theme.Light;
 
         var credentials = await Tokens.LoadAsync();
         _savedToken = credentials.Token;
@@ -236,10 +236,10 @@
         }
     }
 
-    private async Task SwitchThemeAsync(string theme)
+    private async Task SwitchThemeAsync(Theme theme)
     {
         await Themes.SetAsync(theme);
-        _isLight = theme == ThemeStore.Light;
+        _isLight = theme == Theme.Light;
     }
 
     private async Task SaveAndValidateAsync()
@@ -252,8 +252,16 @@
         {
             // проверка токена и сохранение настроек; пустой owner подставляется
             // из login ответа GET /user (логика — SettingsSaver)
-            var outcome = await SettingsSave.SaveAsync(new SettingsSaveInput(
-                _token, _savedToken, _tokenSaved, _savedOwner, _owner, _repo, _branch));
+            var outcome = await SettingsSave.SaveAsync(new SettingsSaveInput
+            {
+                TokenInput = _token,
+                SavedToken = _savedToken,
+                TokenSaved = _tokenSaved,
+                SavedOwner = _savedOwner,
+                OwnerInput = _owner,
+                RepoInput = _repo,
+                BranchInput = _branch,
+            });
 
             _owner = outcome.Owner; // показываем подставленный owner в поле
             _tokenSaved = true;
