@@ -126,8 +126,8 @@ public class WorkoutSnapshotStoreTests
     public void NeedsRebuild_NoSnapshot_OnlyWhenFilesReachThreshold()
     {
         Assert.False(WorkoutSnapshotStore.NeedsRebuild(0, null)); // нечего снапшотить
-        Assert.False(WorkoutSnapshotStore.NeedsRebuild(19, null)); // снапшот 19 файлов бессмысленен
-        Assert.True(WorkoutSnapshotStore.NeedsRebuild(20, null));
+        Assert.False(WorkoutSnapshotStore.NeedsRebuild(4, null)); // снапшот 4 файлов бессмысленен
+        Assert.True(WorkoutSnapshotStore.NeedsRebuild(5, null));
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public class WorkoutSnapshotStoreTests
     {
         var snapshot = SnapshotOf((P1, "s1", Sample(1))); // count = 1
 
-        Assert.False(WorkoutSnapshotStore.NeedsRebuild(20, snapshot)); // отставание 19 < 20
+        Assert.False(WorkoutSnapshotStore.NeedsRebuild(5, snapshot)); // отставание 4 < 5
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class WorkoutSnapshotStoreTests
     {
         var snapshot = SnapshotOf((P1, "s1", Sample(1))); // count = 1
 
-        Assert.True(WorkoutSnapshotStore.NeedsRebuild(21, snapshot)); // отставание ровно 20
+        Assert.True(WorkoutSnapshotStore.NeedsRebuild(6, snapshot)); // отставание ровно 5
     }
 
     [Fact]
@@ -155,7 +155,8 @@ public class WorkoutSnapshotStoreTests
         var snapshot = SnapshotOf(entries); // count = 30
 
         Assert.True(WorkoutSnapshotStore.NeedsRebuild(5, snapshot)); // удалений 25 ≥ порога
-        Assert.False(WorkoutSnapshotStore.NeedsRebuild(20, snapshot)); // удаления 10 < порога
+        Assert.True(WorkoutSnapshotStore.NeedsRebuild(25, snapshot)); // удаления ровно 5 = порог
+        Assert.False(WorkoutSnapshotStore.NeedsRebuild(27, snapshot)); // удаления 3 < порога
         Assert.False(WorkoutSnapshotStore.NeedsRebuild(30, snapshot)); // без изменений
     }
 

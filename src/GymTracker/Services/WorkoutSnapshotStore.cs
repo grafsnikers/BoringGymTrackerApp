@@ -21,7 +21,7 @@ public static class WorkoutSnapshotStore
     /// Порог пересборки: абсолютная разница между числом файлов в data/
     /// и числом тренировок в снапшоте (рост ИЛИ удаление) ≥ порога → пересобрать.
     /// </summary>
-    public const int RebuildThreshold = 20;
+    public const int RebuildThreshold = 5;
 
     /// <summary>Файл из листинга каталога data/: путь и blob-sha содержимого.</summary>
     public sealed record FileEntry(string Path, string Sha);

@@ -363,7 +363,7 @@ public class GitHubClientSnapshotTests
     [Fact]
     public async Task Rebuild_FilesBelowThreshold_NoRebuild()
     {
-        var files = Enumerable.Range(1, 19)
+        var files = Enumerable.Range(1, 4)
             .Select(i => ($"2026-11-{i:02}-ex.json", $"s{i}"))
             .ToArray();
 
@@ -385,7 +385,7 @@ public class GitHubClientSnapshotTests
 
         await client.ListWorkoutsAsync();
 
-        Assert.Null(client.LastRebuildTask); // 19 < 20 — снапшот из 19 файлов не нужен
+        Assert.Null(client.LastRebuildTask); // 4 < 5 — снапшот из 4 файлов не нужен
     }
 
     [Fact]
@@ -394,8 +394,8 @@ public class GitHubClientSnapshotTests
         var files = Enumerable.Range(1, 25)
             .Select(i => ($"2026-11-{i:02}-ex.json", $"s{i}"))
             .ToArray();
-        // снапшот покрывает только первые 5 файлов: отставание 20 = порог
-        var snapshot = SnapshotOf(files.Take(5).Select(f => (f.Item1, f.Item2, Sample(1))).ToArray());
+        // снапшот покрывает только первые 20 файлов: отставание 5 = порог
+        var snapshot = SnapshotOf(files.Take(20).Select(f => (f.Item1, f.Item2, Sample(1))).ToArray());
 
         var (client, handler, _) = CreateClient(req =>
         {
@@ -431,11 +431,11 @@ public class GitHubClientSnapshotTests
     [Fact]
     public async Task Rebuild_Conflict_RetriesOnceWithFreshSha()
     {
-        // 25 файлов при снапшоте на 5: отставание ровно 20 = порог
+        // 25 файлов при снапшоте на 20: отставание ровно 5 = порог
         var files = Enumerable.Range(1, 25)
             .Select(i => ($"2026-11-{i:02}-ex.json", $"s{i}"))
             .ToArray();
-        var snapshot = SnapshotOf(files.Take(5).Select(f => (f.Item1, f.Item2, Sample(1))).ToArray());
+        var snapshot = SnapshotOf(files.Take(20).Select(f => (f.Item1, f.Item2, Sample(1))).ToArray());
 
         var shaAttempts = 0;
         var putAttempts = 0;
