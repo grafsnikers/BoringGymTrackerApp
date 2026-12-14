@@ -15,5 +15,6 @@ builder.Services.AddScoped<ThemeStore>();
 builder.Services.AddScoped(sp => new GitHubClient(
     new HttpClient { BaseAddress = new Uri("https://api.github.com/") },
     sp.GetRequiredService<TokenStore>()));
+builder.Services.AddScoped<SettingsSaver>();
 
 await builder.Build().RunAsync();
