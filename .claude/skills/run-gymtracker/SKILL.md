@@ -38,7 +38,7 @@ MSYS_NO_PATHCONV=1 node .claude/skills/run-gymtracker/driver.mjs \
   errors
 ```
 
-Ожидаемый вывод: `theme: data-theme=light localStorage=light` после клика «Светлая»; `errors` печатает в частности `HTTP 404 .../GymTracker.styles.css` — это известный шум (see Gotchas), любой ДРУГОЙ HTTP-код/ошибка — уже проблема. Exit code драйвера = 1, если были ошибки консоли.
+Ожидаемый вывод: `theme: data-theme=light localStorage=light` после клика «Светлая»; `errors` ожидается полностью пустым (`console errors: нет`, exit 0) — с 2026-12-14 404 на `GymTracker.styles.css` устранён (see Gotchas); любой HTTP-код/ошибка — уже проблема. Exit code драйвера = 1, если были ошибки консоли.
 
 | команда | что делает |
 |---|---|
@@ -76,7 +76,7 @@ dotnet test src/GymTracker.Tests      # все тесты зелёные, ~1 с;
 - **Git Bash ломает аргументы-пути**: `node driver.mjs nav /record` → URL `http://localhost:5264/C:/Program Files/Git/record` (MSYS path conversion). Сервер на такой путь отдаёт index.html → Blazor показывает «Not Found», а `expect "Запись"` ВСЁ РАВНО проходит (это подпись в таб-баре!). Фикс: `MSYS_NO_PATHCONV=1` перед командой или полный URL.
 - **`expect` по тексту таб-бара — ложный успех**: «Запись», «История», «Упражнения», «Настройки» есть на КАЖДОЙ странице. Для проверки что именно та страница загрузилась — уникальный текст из h1/контента («Запись тренировки», «GitHub-токен»).
 - **Каждый запуск драйвера — свежий профиль браузера**: localStorage пуст → тема всегда тёмная по умолчанию. Чтобы проверить светлую, кликайте «Светлая» в ТОЙ ЖЕ сессии драйвера (несколько команд в одном вызове), потом сверяйтесь через `theme`.
-- **404 на `GymTracker.styles.css` при каждой загрузке** — предсуществующий шум: index.html ссылается на scoped-CSS бандл, а scoped-CSS в проекте нет, бандл не генерится. Не чинить в рамках UI-задач; в `errors` эта строка ожидаема.
+- **404 на `GymTracker.styles.css` — устранён 2026-12-14**: index.html ссылался на scoped-CSS бандл, а scoped-CSS в проекте нет (`<style>`-блоков в .razor нет), бандл не генерится — ссылка давала 404 при каждой загрузке. Ссылка удалена из index.html (с комментарием); если scoped-CSS в .razor появится, `<link href="GymTracker.styles.css" rel="stylesheet" />` нужно вернуть. `errors` теперь ожидается полностью пустым.
 - **Первая загрузка Blazor WASM медленная** (до десятков секунд): только `expect`, никаких `sleep`.
 - **`taskkill` в Git Bash**: флаги удваивать — `//PID //T //F`, иначе MSYS склеит их в пути.
 - **Доступ с телефона только по HTTPS** (`https://<IP>:5265`, сервер биндит http 5264 + https 5265): по `http://<IP>:5264` страница вечно висит на загрузке — Blazor-рантайм требует `crypto.subtle`, а он доступен только в secure context (localhost или HTTPS). Симптом в консоли: `This engine doesn't support crypto.subtle`. Для e2e по самоподписанному HTTPS-эндпоинту контексту Playwright нужен `ignoreHTTPSErrors: true`.

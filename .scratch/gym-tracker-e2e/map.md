@@ -8,7 +8,7 @@ E2E-набор GymTracker, запускаемый одной командой н
 
 ## Notes
 
-- Domain: см. карту POC `.scratch/gym-tracker-poc/map.md` (модель Workout, `GitHubClient` — единственный вход в GitHub, debounce автосохранения 2 с, индикатор «ожидает / сохраняется / сохранено / ошибка», известный шум 404 `GymTracker.styles.css`).
+- Domain: см. карту POC `.scratch/gym-tracker-poc/map.md` (модель Workout, `GitHubClient` — единственный вход в GitHub, debounce автосохранения 2 с, индикатор «ожидает / сохраняется / сохранено / ошибка»). Известный шум 404 `GymTracker.styles.css` устранён 2026-12-14 (ссылка удалена из index.html) — `errors` ожидается полностью пустым.
 - Трекер: local-markdown (`.scratch/gym-tracker-e2e/`).
 - Принятые решения при чартинге (2026-12-14, владелец: «все да» на все рекомендации):
   - Мок GitHub — перехват в браузере: Playwright `page.route('**api.github.com/**')`, ноль изменений в приложении; мок **stateful** (Map путей с GET/PUT-семантикой), чтобы записанное в прогоне отражалось в /history и /exercises.

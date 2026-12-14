@@ -17,7 +17,9 @@
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
-    <link href="GymTracker.styles.css" rel="stylesheet" />
+    <!-- Бандл scoped-CSS (GymTracker.styles.css) не линкуем: в проекте нет scoped-CSS
+         (<style>-блоков в .razor), бандл не генерится — ссылка давала 404 на каждой
+         загрузке. Если scoped-CSS появится, ссылку нужно вернуть. -->
     <script>
         // Тема (dark/light): применяется до загрузки Blazor, чтобы не было вспышки.
         (function () {
