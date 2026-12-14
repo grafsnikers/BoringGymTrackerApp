@@ -189,6 +189,12 @@ else
 
         _workout.Exercises.Add(new Exercise { Name = name });
         _exerciseName = string.Empty;
+
+        // У нового упражнения ещё нет подходов — предзаполнять нечем, поля
+        // остаются пустыми (решение тикета 06); заодно защита от случайного
+        // «+ Подход» числами предыдущего упражнения
+        _weight = string.Empty;
+        _reps = string.Empty;
         _autosaver.NotifyChanged(_workout);
 
         // Новое упражнение — в конце списка, фокус на его поле «Вес»
@@ -212,8 +218,12 @@ else
         }
 
         exercise.Sets.Add(new WorkoutSet { Weight = weight, Reps = reps });
-        _weight = string.Empty;
-        _reps = string.Empty;
+
+        // Предзаполнение (тикет 06): поля сразу содержат числа добавленного
+        // подхода — следующий подход добавляется тапом «+ Подход» без ввода.
+        // Формат сохраняется: целое — «60», дробное — «60,5».
+        _weight = SetPrefill.WeightText(weight, System.Globalization.CultureInfo.CurrentCulture);
+        _reps = SetPrefill.RepsText(reps);
         _autosaver.NotifyChanged(_workout);
 
         // Возвращаем фокус на «Вес» именно этого упражнения (индекс —
