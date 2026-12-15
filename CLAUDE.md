@@ -16,6 +16,7 @@ GymTracker — POC личного трекера силовых трениров
 - Mobile-first; тёмная тема — через CSS-переменные в `wwwroot/css/app.css`; навигация — нижний таб-бар (`Layout/NavMenu.razor`).
 - Язык интерфейса — русский.
 - Весь доступ к GitHub идёт через единый `GitHubClient` (тикет `issues/02-github-client.md`); страницы и компоненты вызывают только его.
+- Навигационные URI — относительные, без ведущего слэша: `href="record"` (не `"/record"`) и `NavigationManager.NavigateTo("record")`; «на главную» — `href="."` (приложение живёт в подпути `/BoringGymTrackerApp/`, ведущий слэш резолвится в корень origin — [app-base-path.md](https://learn.microsoft.com/en-us/aspnet/core/blazor/host-and-deploy/app-base-path)).
 
 ## Жёсткие ограничения (решения владельца)
 
