@@ -89,7 +89,7 @@
 
         @if (!string.IsNullOrEmpty(_repoListMessage))
         {
-            <div class="form-text" style="color: var(--danger);">@_repoListMessage</div>
+            <div class="form-text fade-in" style="color: var(--danger);">@_repoListMessage</div>
         }
     </div>
 
@@ -102,14 +102,16 @@
         @(_busy ? "Проверяю..." : "Проверить и сохранить")
     </button>
 
+    @* fade-in: узел вставляется диффом Blazor при появлении сообщения —
+       mount-only анимация (тикет 05 карты .scratch/ui-polish) *@
     @if (!string.IsNullOrEmpty(_error))
     {
-        <div class="mt-3" style="color: var(--danger);">⛔ @_error</div>
+        <div class="mt-3 fade-in" style="color: var(--danger);">⛔ @_error</div>
     }
 
     @if (!string.IsNullOrEmpty(_success))
     {
-        <div class="mt-3" style="color: var(--ok);">✅ @_success</div>
+        <div class="mt-3 fade-in" style="color: var(--ok);">✅ @_success</div>
     }
 </div>
 

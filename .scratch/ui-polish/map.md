@@ -33,9 +33,10 @@ Labels: wayfinder:map
 - [03 — task: анимации /record](issues/03-record-motion.md) (task, AFK, 2026-12-15): все пять точек + контейнер подсказок и matchMedia-check JS-скролла (хвост 02) — mount-only `@keyframes` из токенов, только transform/opacity (вспышка строки — `::after` с opacity); `@key` у `.set-row` не введён (обоснование в тикете); анимации не перезапускаются на перерисовках автосейва — проверено `getAnimations()` харнессом `.scratch/record-motion/check.mjs`; reduced-motion гасит; 279/279, errors нет.
 - [04 — task: анимации /history и /exercises](issues/04-history-exercises-motion.md) (task, AFK, 2026-12-15): детальная ветка — `.detail-enter` (record-fade-down); stagger списка — `list-fade-up` с инлайн-задержкой `calc(var(--motion-fast) * min(index, 5))`, потолок 600 мс, fill `backwards`; загрузка/пустота — `.fade-in` с `@key` (иначе переиспользование узла на loading→empty); reduced-motion получил `animation-delay: 0s !important`; тап-окно во время задержки принято как trade-off; 279/279, errors нет, харнесс `.scratch/history-motion/check.mjs`.
 
+- [05 — task: микровзаимодействия обёртки — тап-бар, тема, кнопки](issues/05-chrome-motion.md) (task, AFK, 2026-12-15): тап-бар — `transition` на `color` + подъём активной иконки (sliding-индикатор отклонён, BLM-риск); тема — безопасная ветка (плавное выделение активной кнопки; глобальный transition фонов отклонён — paint + iOS-дёрганье); **единый источник правды scale(.97) — блок 03**, 05 расширил его `.suggest-item`; сообщения Настроек (ошибка/успех/ошибка списка репо) — существующий `.fade-in`, спиннер не сделан (layout-shift); 279/279, headless-флоу приёмки и смоун /record — errors нет.
+
 ## Открытые тикеты
 
-- [05 — task: микровзаимодействия обёртки — тап-бар, тема, кнопки](issues/05-chrome-motion.md) (task, AFK), blocked by 02.
 - [06 — task: межстраничные переходы](issues/06-page-transitions.md) (task, AFK), blocked by 02 (01 закрыт; вердикт — делать через View Transitions).
 - [07 — task: логотип — концепт и SVG-исходник](issues/07-logo-concept.md) (task, AFK, фронтир).
 - [08 — task: иконки PWA из логотипа](issues/08-pwa-icons.md) (task, AFK), blocked by 07.
@@ -45,7 +46,7 @@ Labels: wayfinder:map
 
 (нет)
 
-Порядок: 02 — корень (разблокирует 03–06), закрыт 2026-12-15; 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research); 03, 04 закрыты 2026-12-15. Фронтир: 05, 06 (разблокированы 02), 07.
+Порядок: 02 — корень (разблокирует 03–06), закрыт 2026-12-15; 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research); 03, 04, 05 закрыты 2026-12-15. Фронтир: 06 (разблокирован 02), 07.
 
 ## Not yet specified
 

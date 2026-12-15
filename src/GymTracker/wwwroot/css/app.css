@@ -162,6 +162,10 @@ main {
     text-decoration: none;
     font-size: 0.7rem;
     min-height: var(--tabbar-h);
+    /* Смена активной вкладки: плавный уход цвета (тикет 05). Sliding-индикатор
+       между вкладками не делаем: NavMenu перерисовывается по LocationChanged,
+       позицию пришлось бы считать из DOM (BLM-риск). */
+    transition: color var(--motion-fast) var(--ease-out);
 }
 
 .tabbar-item.active {
@@ -171,6 +175,12 @@ main {
 .tabbar-item .icon {
     font-size: 1.3rem;
     line-height: 1;
+    /* Лёгкий подъём активной иконки — transform, композиция (тикет 05) */
+    transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.tabbar-item.active .icon {
+    transform: translateY(-2px);
 }
 
 /* ---- Cards / list items ---- */
@@ -397,6 +407,11 @@ main {
     color: var(--text);
     font-size: 0.95rem;
     cursor: pointer;
+    /* Переключение темы: плавно выделяется активная кнопка (тикет 05). Глобальный
+       transition фонов отклонён: background-color — paint (против правила токенов
+       02), плюс на iOS подмена CSS-переменных с transition может дёргаться. */
+    transition: color var(--motion-fast) var(--ease-out),
+                border-color var(--motion-fast) var(--ease-out);
 }
 
 .theme-option.active {
@@ -545,15 +560,18 @@ main {
     animation: record-shake calc(var(--motion-fast) * 2) var(--ease-out);
 }
 
-/* Тап-фидбэк степперов +/− и «+ Подход»: к существующему фидбэку цветом добавляется
-   сжатие при нажатии */
+/* Тап-фидбэк кнопок: к существующему фидбэку цветом добавляется сжатие при нажатии.
+   Единственный источник правды для scale(.97) — этот блок тикета 03; тикет 05
+   («микровзаимодействия обёртки») расширил его .suggest-item и больше его не дублирует. */
 .btn-step,
-.set-add {
+.set-add,
+.suggest-item {
     transition: transform var(--motion-fast) var(--ease-out);
 }
 
 .btn-step:active,
-.set-add:active {
+.set-add:active,
+.suggest-item:active {
     transform: scale(.97);
 }
 

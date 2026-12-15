@@ -2,7 +2,7 @@
 
 Labels: wayfinder:task
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02-motion-foundation.md
 AFK: да
 
@@ -26,3 +26,34 @@ AFK: да
 - В тикете зафиксировано, где живёт CSS тап-фидбэка кнопок (03 или 05), чтобы не было двух источников правды.
 
 Источник: карта `.scratch/ui-polish/map.md`, разведка 2026-12-15.
+
+## Answer
+
+task/AFK, 2026-12-15. Все четыре точки закрыты, CSS-only ( Razor — только классы сообщений):
+
+1. **Тап-бар**: `transition: color` у `.tabbar-item` + подъём активной иконки
+   (`transition: transform` у `.icon`, `.tabbar-item.active .icon { transform: translateY(-2px) }`).
+   Sliding-индикатор не сделан (BLM-риск из тикета подтверждён: `NavMenu` перерисовывается по
+   `LocationChanged`).
+2. **Тема**: выбрана безопасная ветка тикета — плавное выделение активной кнопки
+   (`transition` на `color`/`border-color` у `.theme-option`). Глобальный transition фонов
+   **отклонён**: background-color — paint (против правила раздела токенов 02 «только
+   transform/opacity/color»), плюс риск дёрганья на iOS при подмене переменных. `applyTheme`
+   в `index.html` не тронут.
+3. **Кнопки — где живёт CSS тап-фидбэка (критерий приёмки)**: **единый источник правды — блок
+   тикета 03** в `app.css` («Моушен: /record»); `.btn-step`/`.set-add` уже получили `scale(.97)`
+   там. Тикет 05 **не создавал своего блока**, а расширил блок 03 одним селектором `.suggest-item`
+   (+ комментарий о владельце блока в самом CSS). Двух источников правды нет.
+4. **«Проверить и сохранить»**: сообщение ошибки, успеха и ошибка списка репозиториев получили
+   существующий класс `.fade-in` (тикет 04; mount-only — узел вставляется диффом Blazor при
+   появлении). Спиннер не сделан (менял бы ширину кнопки = layout-shift, как и predicted в тикете).
+
+Ограничения соблюдены: только transform/opacity/color, длительности — токены 02,
+`prefers-reduced-motion` гасит всё медиа-блоком 02. Палитра не тронута — `ThemeColorSyncTests`
+зелёный.
+
+Проверка: `dotnet build GymTracker.slnx` — 0/0; `dotnet test src/GymTracker.Tests` — 279/279;
+headless-флоу приёмки: `nav /settings expect "GitHub-токен" click "Светлая" theme shot
+settings-light errors` → `theme: data-theme=light localStorage=light`, `console errors: нет`;
+ additional-смоун `/record` (активная вкладка с подъёмом иконки, карточки на месте) — errors нет.
+Скриншоты: `settings-light.png`, `record-t05.png` (`%TEMP%/gymtracker-shots/`).
