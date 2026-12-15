@@ -640,6 +640,20 @@ main {
     to { opacity: 1; }
 }
 
+/* ---- Моушен: межстраничные переходы (тикет 06) ----
+   View Transitions API (запуск — JS-хелпер в index.html): дефолтный кросс-фейд
+   корня анимирует только opacity (правило токенов 02 соблюдено из коробки),
+   длительность/кривую приводим к токенам вместо дефолтных 250ms/ease —
+   --motion-slow в :root описан как «смена экрана (переходы страниц)».
+   Reduced-motion: звёздочка ниже на ::view-transition-* НЕ действует (отдельное
+   псевдо-дерево), но и не нужна — при reduce переход вообще не запускается
+   (matchMedia-check в JS, как у focusin-скролла). */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: var(--motion-slow);
+    animation-timing-function: var(--ease-out);
+}
+
 /* ---- Моушен: prefers-reduced-motion ----
    Гасим всю анимацию и трэнзиции. Приём «звёздочка + 0.01ms !important» — рабочая
    community-конвенция (принята тикетом 02). Ограничение: scrollIntoView({behavior:'smooth'})

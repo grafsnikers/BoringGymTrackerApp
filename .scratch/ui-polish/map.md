@@ -35,9 +35,10 @@ Labels: wayfinder:map
 
 - [05 — task: микровзаимодействия обёртки — тап-бар, тема, кнопки](issues/05-chrome-motion.md) (task, AFK, 2026-12-15): тап-бар — `transition` на `color` + подъём активной иконки (sliding-индикатор отклонён, BLM-риск); тема — безопасная ветка (плавное выделение активной кнопки; глобальный transition фонов отклонён — paint + iOS-дёрганье); **единый источник правды scale(.97) — блок 03**, 05 расширил его `.suggest-item`; сообщения Настроек (ошибка/успех/ошибка списка репо) — существующий `.fade-in`, спиннер не сделан (layout-shift); 279/279, headless-флоу приёмки и смоун /record — errors нет.
 
+- [06 — task: межстраничные переходы](issues/06-page-transitions.md) (task, AFK, 2026-12-15): сделано через View Transitions API — capture-клик по внутренним ссылкам + popstate оборачивают навигацию Blazor в `startViewTransition` (дефолтный кросс-фейд, длительность `--motion-slow`/`--ease-out` в CSS); фолбэки: нет API (iOS < 18) / reduced-motion — мгновенная смена; гонка — скип активного перехода (`skipTransition()` feature-detect со старым `skip()`); gate (Promise + MutationObserver childList) создаётся **до** `startViewTransition` — Chromium откладывает колбэк на следующий таск и Blazor успевает отрисоваться раньше (+14/+18 мс, debug.mjs); засада 2: в свежем Chromium `skip()` переименован в `skipTransition()`. Харнесс `.scratch/page-vt/check.mjs` — PASS (переход, фокус h1, гонка 1 skip/3 finished, reduced-motion, эмуляция iOS < 18, errors=0 во всех сценариях); build 0/0, 279/279; acceptance-флоу драйвера exit 0; workflow-верификация тремя линзами — находок нет. Программные `NavigateTo` из C# без перехода (осознанно).
+
 ## Открытые тикеты
 
-- [06 — task: межстраничные переходы](issues/06-page-transitions.md) (task, AFK), blocked by 02 (01 закрыт; вердикт — делать через View Transitions).
 - [07 — task: логотип — концепт и SVG-исходник](issues/07-logo-concept.md) (task, AFK, фронтир).
 - [08 — task: иконки PWA из логотипа](issues/08-pwa-icons.md) (task, AFK), blocked by 07.
 - [09 — task: финальная визуальная проверка и ревью](issues/09-visual-review.md) (task, AFK), blocked by 04, 05, 08.
@@ -46,7 +47,7 @@ Labels: wayfinder:map
 
 (нет)
 
-Порядок: 02 — корень (разблокирует 03–06), закрыт 2026-12-15; 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research); 03, 04, 05 закрыты 2026-12-15. Фронтир: 06 (разблокирован 02), 07.
+Порядок: 02 — корень (разблокирует 03–06), закрыт 2026-12-15; 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research); 03, 04, 05, 06 закрыты 2026-12-15. Фронтир: 07.
 
 ## Not yet specified
 

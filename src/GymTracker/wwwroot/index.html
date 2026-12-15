@@ -95,6 +95,68 @@
                     el.blur();
                 }
             };
+            // Межстраничные переходы (тикет 06, research-motion-api.md §1): View Transitions
+            // API, дефолтный кросс-фейд — только opacity (правило токенов 02; длительность
+            // задаёт CSS в app.css). Слушатели в capture-фазе и НЕ делают preventDefault:
+            // навигацию по-прежнему выполняет сам Blazor (его обработчик клика — bubble-фаза),
+            // мы лишь оборачиваем её в startViewTransition.
+            // Колбэк ждёт отрисовки Blazor по мутациям DOM (MutationObserver): Blazor применяет
+            // дифф одной задачей, наблюдатель срабатывает после неё. НЕ requestAnimationFrame:
+            // в headless-браузере кадры во время ожидания колбэка не тикают — rAF-версия
+            // висела 4 с до принудительного abort «DOM update timed out» (харнесс .scratch/page-vt/).
+            // Фолбэки: нет API (iOS < 18) — мгновенная смена экрана; prefers-reduced-motion —
+            // перехода нет (matchMedia в момент клика, как у focusin-скролла); быстрый тап по
+            // тап-бару — активный переход скипается, «залипания» в полупрозрачном состоянии нет.
+            var vtReduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+            function startNavigationTransition() {
+                if (!document.startViewTransition) return;
+                if (vtReduceMotion.matches) return;
+                // Гонка быстрых тапов: активный переход скипается. Имя метода —
+                // feature-detect: в свежем Chromium это skipTransition(), в более
+                // старых сборках — skip() (эволюция API; харнесс .scratch/page-vt/).
+                var avt = document.activeViewTransition;
+                if (avt) {
+                    if (typeof avt.skipTransition === 'function') avt.skipTransition();
+                    else if (typeof avt.skip === 'function') avt.skip();
+                }
+                // Gate создаётся ДО startViewTransition и наблюдатель — тоже: Chromium
+                // может отложить колбэк на следующий таск (~кадр), а Blazor к этому
+                // моменту уже отрисует новую страницу (замер: рендер +14 мс после
+                // клика, колбэк +18 мс) — наблюдатель «внутри» колбэка мутации упустил
+                // бы. Фильтр — только childList: attribute-мутации (тики автосейва
+                // /record) сменой страницы не являются. Страховка — 500 мс: колбэк
+                // обязан разрешиться во внутреннем таймауте браузера (иначе abort
+                // «DOM update timed out» и pageerror в консоль).
+                var resolveGate;
+                var gate = new Promise(function (r) { resolveGate = r; });
+                var observer = new MutationObserver(function (records) {
+                    for (var i = 0; i < records.length; i++) {
+                        if (records[i].type === 'childList') {
+                            cleanup();
+                            resolveGate();
+                            return;
+                        }
+                    }
+                });
+                observer.observe(document.body, { subtree: true, childList: true });
+                var timer = setTimeout(function () { cleanup(); resolveGate(); }, 500);
+                function cleanup() { observer.disconnect(); clearTimeout(timer); }
+                var vt = document.startViewTransition(function () { return gate; });
+                // Прерванный/скипнутый переход отклоняет ready — гасим, чтобы unhandled
+                // rejection не падал в консоль (критерий приёмки: errors пуст).
+                vt.ready.catch(function () { });
+            }
+            document.addEventListener('click', function (e) {
+                if (e.defaultPrevented || e.button !== 0 ||
+                    e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (!a || a.target || a.hasAttribute('download')) return;
+                var href = a.getAttribute('href');
+                if (!href || href.charAt(0) === '#' ||
+                    /^(https?:|mailto:|tel:|\/\/)/i.test(href)) return;
+                startNavigationTransition();
+            }, true);
+            window.addEventListener('popstate', startNavigationTransition);
         })();
     </script>
     <script type="importmap"></script>
