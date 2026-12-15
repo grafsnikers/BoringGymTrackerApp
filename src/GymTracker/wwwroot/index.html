@@ -54,7 +54,11 @@
                 var el = e.target;
                 if (el && el.classList && el.classList.contains('form-control')) {
                     setTimeout(function () {
-                        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                        // Явный behavior:'smooth' приоритетнее CSS scroll-behavior —
+                        // медиа-блок reduced-motion его не гасит, проверяем matchMedia
+                        // в момент вызова (тикет 03, research-motion-api.md §3)
+                        var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+                        el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
                     }, 300);
                 }
             });

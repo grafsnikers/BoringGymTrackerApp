@@ -483,11 +483,112 @@ main {
     content: var(--blazor-load-percentage-text, "Загрузка…");
 }
 
+/* ---- Моушен: /record (тикет 03 карты .scratch/ui-polish) ----
+   Mount-only @keyframes: анимация стартует при появлении элемента (Insert диффа
+   Blazor; если узел переиспользован под новый контент — смена класса тоже ставит
+   animation) и НЕ перезапускается на перерисовках автосейва (Match не меняет
+   animation-свойства — research-motion-api.md §4). Только transform/opacity,
+   никаких height/margin (record-keyboard-spacer, smooth-скролл). Длительности —
+   из токенов :root, свои миллисекунды не выдумываем. */
+
+/* Индикатор автосохранения: появление (первый автосейв) — fade + slide-down */
+.save-status {
+    animation: record-fade-down var(--motion-base) var(--ease-out);
+}
+
+/* Pending/Saving: мягкая пульсация (opacity — композиция), пока идёт состояние;
+   цикл ×2 от --motion-slow, иначе 320 мс — мерцание, а не пульс */
+.save-status.saving {
+    animation: record-pulse calc(var(--motion-slow) * 2) var(--ease-out) infinite;
+}
+
+/* Saved: «pop» при входе в состояние — 1 раз, не looping; в следующем цикле
+   (Pending→Saving→Saved) проигчается заново: класс снимался и ставился */
+.save-status.saved {
+    animation: record-pop var(--motion-base) var(--ease-out);
+}
+
+/* Новая строка подхода: slide-in + короткая вспышка подсветки. Вспышка — ::after
+   с фоном акцента, анимируется только его opacity (композиция, фон карточки не
+   перерисовывается). @key у .set-row НЕ добавлен: подходы добавляются в конец,
+   Insert даёт новый DOM-узел; у первого подхода вместо «Подходов пока нет» узел
+   может быть переиспользован — смена класса всё равно стартует animation один раз. */
+.set-row {
+    position: relative;
+    animation: record-fade-down var(--motion-base) var(--ease-out);
+}
+
+.set-row::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: var(--accent);
+    opacity: 0;
+    pointer-events: none;
+    animation: record-flash calc(var(--motion-base) * 2) var(--ease-out);
+}
+
+/* Карточка упражнения: fade-in при mount — новая карточка (AddExerciseAsync) и
+   загрузка страницы с сохранённой тренировкой */
+.record-card {
+    animation: record-fade-down var(--motion-base) var(--ease-out);
+}
+
+/* Контейнер подсказок названия: появление — fade. Элементы .suggest-item НЕ
+   анимируются: список пересчитывается на каждый oninput (Record.razor:106-131) */
+.suggest-list {
+    animation: record-fade-down var(--motion-base) var(--ease-out);
+}
+
+/* Ошибка ввода: короткий shake (240 мс ≤ 300 мс из тикета), 1 раз при появлении */
+.input-error {
+    animation: record-shake calc(var(--motion-fast) * 2) var(--ease-out);
+}
+
+/* Тап-фидбэк степперов +/− и «+ Подход»: к существующему фидбэку цветом добавляется
+   сжатие при нажатии */
+.btn-step,
+.set-add {
+    transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.btn-step:active,
+.set-add:active {
+    transform: scale(.97);
+}
+
+@keyframes record-fade-down {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes record-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .55; }
+}
+
+@keyframes record-pop {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+}
+
+@keyframes record-flash {
+    from { opacity: .16; }
+    to { opacity: 0; }
+}
+
+@keyframes record-shake {
+    0%, 100% { transform: none; }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+}
+
 /* ---- Моушен: prefers-reduced-motion ----
    Гасим всю анимацию и трэнзиции. Приём «звёздочка + 0.01ms !important» — рабочая
    community-конвенция (принята тикетом 02). Ограничение: scrollIntoView({behavior:'smooth'})
    из focusin-хелпера (index.html) CSS-блоком НЕ гасится — явный behavior приоритетнее
-   scroll-behavior; matchMedia-check в JS добавит тикет 03 (сниппет в research-motion-api.md). */
+   scroll-behavior; matchMedia-check в JS добавлен тикетом 03 (research-motion-api.md §3). */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;

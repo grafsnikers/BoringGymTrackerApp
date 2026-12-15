@@ -48,7 +48,8 @@ else
 
     @foreach (var exercise in _workout.Exercises)
     {
-        <div class="card-dark">
+        @* record-card — mount-only fade-in карточки (тикет 03 моушена, app.css) *@
+        <div class="card-dark record-card">
             <div class="exercise-name">💪 @exercise.Name</div>
 
             @if (exercise.Sets.Count == 0)
