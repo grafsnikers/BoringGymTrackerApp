@@ -1,0 +1,55 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Один деплой за раз; идущий не отменяем (иначе возможен неполный artifact).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: 'ga'
+
+      - name: Publish
+        run: dotnet publish src/GymTracker -c Release -o publish
+
+      - name: Rewrite base href
+        run: |
+          sed -i 's|<base href="/" />|<base href="/BoringGymTrackerApp/" />|' publish/wwwroot/index.html
+          grep -q '<base href="/BoringGymTrackerApp/" />' publish/wwwroot/index.html || { echo "::error::base href не переписан"; exit 1; }
+
+      - name: SPA fallback (копия index.html -> 404.html)
+        run: cp publish/wwwroot/index.html publish/wwwroot/404.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: publish/wwwroot
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
