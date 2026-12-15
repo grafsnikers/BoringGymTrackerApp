@@ -1,7 +1,8 @@
 # GymTracker (POC)
 
 Личный трекер силовых тренировок. Blazor WebAssembly (.NET 11), mobile-first, без сервера:
-данные хранятся в приватном GitHub-репозитории через REST API (см. `.scratch/gym-tracker-poc/` — карта решений).
+данные — JSON-файлы `data/<date>-<slug>.json` в приватном GitHub-репозитории через REST API,
+каждый автосохранение подхода — один API-коммит. Карта решений — `.scratch/gym-tracker-poc/map.md`.
 
 ## Запуск
 
@@ -11,18 +12,23 @@ dotnet run
 ```
 
 - Локально: http://localhost:5264
-- С телефона в той же Wi-Fi сети: **https://<IP-компьютера>:5265**
-  (узнать IP: `ipconfig`; сервер слушает `http://0.0.0.0:5264` и `https://0.0.0.0:5265`;
-  порты открой в брандмауэре при первом запросе. По http с телефона Blazor не стартует —
-  рантайму нужен secure context (`crypto.subtle` доступен только на localhost/HTTPS);
-  сертификат самоподписанный, браузер предупредит — «Всё равно перейти»)
+- С телефона в той же Wi-Fi сети: **http://&lt;IP-компьютера&gt;:5264**
+  (узнать IP: `ipconfig`; порты открой в брандмауэре при первом запросе).
 
-## Структура
+Сервер слушает и `https://0.0.0.0:5265` (launchSettings), но в POC https не требуется:
+Service Worker в приложении нет, `crypto.subtle` не используется. Порт — задел на будущее
+(например, PWA с Service Worker'у понадобится secure context).
 
-- `Pages/Record.razor` — запись тренировки (тикет 03)
-- `Pages/History.razor` — список тренировок (тикет 04)
-- `Pages/Exercises.razor` — история по упражнению (тикет 04)
-- `Pages/Settings.razor` — ввод GitHub PAT (тикет 02)
-- `Layout/NavMenu.razor` — нижняя таб-навигация
+## Что реализовано
 
-Сейчас это каркас: страницы-заглушки, тёмная mobile-first тема.
+- `Pages/Record.razor` — запись тренировки: упражнения и подходы, автосохранение
+  (debounce 2 с → PUT), подсказки названий из каталога и истории (тикеты 03, 06–09, 13–15)
+- `Pages/History.razor`, `Pages/Exercises.razor` — список тренировок и история по упражнению
+  (чтение через снапшот `data/snapshots/latest.json`, тикет 10)
+- `Pages/Settings.razor` — fine-grained PAT (localStorage), выбор репозитория, owner из токена,
+  проверка репозитория при сохранении, переключатель тёмной/светлой темы
+- `Services/GitHubClient.cs` — весь доступ к GitHub: Contents API PUT с sha-ретраем при 409,
+  типизированные ошибки (401/403/rate-limit/offline)
+- `Services/ExerciseCatalog.cs` — захардкоженный каталог из 40 упражнений (единственный
+  источник канонических имён, синонимов и мышечных групп)
+- `Layout/NavMenu.razor` — нижняя таб-навигация; тема — CSS-переменные (`wwwroot/css/app.css`)

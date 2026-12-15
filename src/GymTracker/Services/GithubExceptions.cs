@@ -73,7 +73,7 @@ public sealed class GithubNotFoundException : GithubApiException
     }
 }
 
-/// <summary>409: конфликт sha persist после исчерпания повторов.</summary>
+/// <summary>409: sha-конфликт сохраняется после исчерпания повторов.</summary>
 public sealed class GithubConflictException : GithubApiException
 {
     public GithubConflictException(string message)

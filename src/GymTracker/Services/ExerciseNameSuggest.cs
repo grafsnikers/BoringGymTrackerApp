@@ -331,7 +331,7 @@ public static class ExerciseNameSuggest
     /// <summary>
     /// Триграммы строки (набор, без повторов). Строки короче трёх символов
     /// триграмм не имеют — у таких кандидатов работает только подстрочный
-    /// fallback запроса; точное совпадение с ними ловит ветка дедупликации.
+    /// fallback запроса; точное совпадение с ними ловит ветка EXACT.
     /// </summary>
     private static HashSet<string> Trigrams(string value)
     {
