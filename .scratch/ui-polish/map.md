@@ -36,18 +36,18 @@ Labels: wayfinder:map
 - [05 — task: микровзаимодействия обёртки — тап-бар, тема, кнопки](issues/05-chrome-motion.md) (task, AFK, 2026-12-15): тап-бар — `transition` на `color` + подъём активной иконки (sliding-индикатор отклонён, BLM-риск); тема — безопасная ветка (плавное выделение активной кнопки; глобальный transition фонов отклонён — paint + iOS-дёрганье); **единый источник правды scale(.97) — блок 03**, 05 расширил его `.suggest-item`; сообщения Настроек (ошибка/успех/ошибка списка репо) — существующий `.fade-in`, спиннер не сделан (layout-shift); 279/279, headless-флоу приёмки и смоун /record — errors нет.
 
 - [06 — task: межстраничные переходы](issues/06-page-transitions.md) (task, AFK, 2026-12-15): сделано через View Transitions API — capture-клик по внутренним ссылкам + popstate оборачивают навигацию Blazor в `startViewTransition` (дефолтный кросс-фейд, длительность `--motion-slow`/`--ease-out` в CSS); фолбэки: нет API (iOS < 18) / reduced-motion — мгновенная смена; гонка — скип активного перехода (`skipTransition()` feature-detect со старым `skip()`); gate (Promise + MutationObserver childList) создаётся **до** `startViewTransition` — Chromium откладывает колбэк на следующий таск и Blazor успевает отрисоваться раньше (+14/+18 мс, debug.mjs); засада 2: в свежем Chromium `skip()` переименован в `skipTransition()`. Харнесс `.scratch/page-vt/check.mjs` — PASS (переход, фокус h1, гонка 1 skip/3 finished, reduced-motion, эмуляция iOS < 18, errors=0 во всех сценариях); build 0/0, 279/279; acceptance-флоу драйвера exit 0; workflow-верификация тремя линзами — находок нет. Программные `NavigateTo` из C# без перехода (осознанно).
+- [08 — task: иконки PWA из логотипа](issues/08-pwa-icons.md) (task, AFK, 2026-12-15): PNG-набор из `icon.svg` — генератор `.scratch/ui-polish/icon-gen/gen.mjs` (headless Edge, Playwright): favicon 32 + icon-192 прозрачные (any), icon-512 (any), icon-maskable-512 + apple-touch-icon 180 с фоном #101418; манифест — три иконки (192 в apple-touch не дублируется — iOS берёт meta-линк); index.html: apple-touch-icon → новый 180, favicon — перезаписанная заглушка 32; заглушки перезаписаны на месте, палитра не тронута; maskable целиком в круговой маске (превью в out/); build 0/0, 279/279, live: 7 ассетов 200 + смоун /record errors пуст; **хвост тикета 16 карты POC (512/maskable) закрыт**.
 - [07 — task: логотип — концепт и SVG-исходник](issues/07-logo-concept.md) (task, AFK, 2026-12-15): знак — **гиря** (монохромный силуэт: circle-корпус + дуга-ручка, stroke 44, round caps); `src/GymTracker/wwwroot/icon.svg`, цвет `#4f8ef7` (`--accent` dark; один акцент на обе темы), bbox центральные ~63% — maskable-маска не срезает; вариант «с фоном» — recipe с rect `#101418`. Превью 16/32/64/192 тёмная/светлая — `.scratch/ui-polish/logo/shots/` (харнесс `preview.mjs`): 32+ читается уверенно, 16 — силуэт с «ушком» ручки (типично для favicon). Штанга отклонена (горизонталь не заполняет квадрат), график-стрелка — читается как статистика; build 0/0, 279/279.
 
 ## Открытые тикеты
 
-- [08 — task: иконки PWA из логотипа](issues/08-pwa-icons.md) (task, AFK, фронтир; разблокирован — 07 закрыт).
-- [09 — task: финальная визуальная проверка и ревью](issues/09-visual-review.md) (task, AFK), blocked by 04, 05, 08.
+- [09 — task: финальная визуальная проверка и ревью](issues/09-visual-review.md) (task, AFK) — разблокирован (бло커ы 03, 04, 05, 08 закрыты), фронтир.
 
 Идеи в запасе (не в очереди):
 
 (нет)
 
-Порядок: 02 — корень (разблокирует 03–06), закрыт 2026-12-15; 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research); 03, 04, 05, 06, 07 закрыты 2026-12-15. Фронтир: 08.
+Порядок: 02 — корень (разблокирует 03–06), закрыт 2026-12-15; 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research); 03, 04, 05, 06, 07, 08 закрыты 2026-12-15. Фронтир: 09.
 
 ## Not yet specified
 

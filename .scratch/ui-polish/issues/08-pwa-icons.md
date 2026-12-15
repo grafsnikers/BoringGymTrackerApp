@@ -2,8 +2,8 @@
 
 Labels: wayfinder:task
 Type: task
-Status: open
-Blocked by: 07-logo-concept.md
+Status: resolved
+Blocked by: —
 AFK: да
 
 ## Question
@@ -35,3 +35,41 @@ AFK: да
 - В `## Answer`: список файлов, размеры, `purpose`, путь к скрипту-генератору; отметить, что хвост тикета 16 закрыт.
 
 Источник: карта `.scratch/ui-polish/map.md`; тикет 16 карты `.scratch/gym-tracker-poc/`; разведка 2026-12-15.
+
+## Answer
+
+Реализовано 2026-12-15 (task/AFK). Знак тикета 07 (`wwwroot/icon.svg`) разложен
+по всем местам иконки; **хвост тикета 16 карты POC («без 512×512/maskable —
+для Android-сценария вернуться») закрыт** — 512 any + 512 maskable в манифесте
+есть, установка в Chrome не блокируется (п.8 чек-листа spec-deploy.md).
+
+**Генератор**: `.scratch/ui-polish/icon-gen/gen.mjs` (`node gen.mjs [outDir]`,
+по умолчанию `out/`). Растеризация — headless Edge (Playwright из node_modules
+скилла run-gymtracker, отдельной установки нет): на каждый вариант рендерится
+страница size×size с инлайновым SVG; «с фоном» — `rect 512×512 fill #101418`
+первым дочерним элементом (recipe тикета 07), прозрачные — `omitBackground`.
+После правки знака набор пересобирается и копируется в wwwroot одним прогоном.
+Дополнительно скрипт кладёт в out/ `maskable-circle-preview.png` (маска) и
+`manifest-expected.webmanifest` (памятка состава манифеста).
+
+**Файлы в wwwroot** (размер, режим, purpose):
+
+| файл | размер | фон | где |
+|---|---|---|---|
+| `favicon.png` | 32×32 | прозрачный | `index.html` rel=icon (заглушка перезаписана на месте) |
+| `icon-192.png` | 192×192 | прозрачный | манифест, `any` (заглушка перезаписана на месте) |
+| `icon-512.png` | 512×512 | прозрачный | манифест, `any` |
+| `icon-maskable-512.png` | 512×512 | `#101418` | манифест, `maskable` |
+| `apple-touch-icon.png` | 180×180 | `#101418` | `index.html` rel=apple-touch-icon |
+
+Решения: (1) 192 **не** дублируется в apple-touch — iOS берёт meta-линк,
+дубль в манифесте только вес; (2) favicon остаётся PNG 32×32, не SVG — PNG
+надёжнее для старых Safari; (3) заглушки не удаляются отдельно, а перезаписаны
+на месте (те же имена) — в истории файл остаётся, в wwwroot лишних копий нет.
+Палитра не тронута (`ThemeColorSyncTests` зелёные).
+
+**Проверки**: build 0/0; `dotnet test` 279/279; live-сервер: все семь ассетов
+(манифест + пять PNG + SVG) — HTTP 200 с ожидаемыми размерами; headless-смоун
+`/record` (driver.mjs) — `errors` пуст, exit 0; maskable под круговой маской —
+знак целиком внутри круга, safe zone соблюдена
+(`.scratch/ui-polish/icon-gen/out/maskable-circle-preview.png`).
