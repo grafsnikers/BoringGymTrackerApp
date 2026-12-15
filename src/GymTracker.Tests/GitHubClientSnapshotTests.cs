@@ -20,7 +20,8 @@ public class GitHubClientSnapshotTests
     private const string Token = "tok";
 
     private const string DirectoryUrl = "https://api.github.com/repos/sv/gym/contents/data?ref=main";
-    private const string SnapshotUrl = "https://api.github.com/repos/sv/gym/contents/data/snapshots/latest.json";
+    private const string SnapshotUrl =
+        "https://api.github.com/repos/sv/gym/contents/data/snapshots/latest.json?ref=main";
 
     private static (GitHubClient Client, FakeHttpHandler Handler, FakeJsRuntime Js) CreateClient(
         Func<HttpRequestMessage, HttpResponseMessage> route)
@@ -149,7 +150,7 @@ public class GitHubClientSnapshotTests
                 return SnapshotResponse(snapshot);
             }
 
-            Assert.EndsWith("2026-12-02-b.json", uri); // GET только расходящегося файла
+            Assert.Contains("2026-12-02-b.json", uri); // GET только расходящегося файла
             return FileContent(w2Fresh);
         });
 
@@ -298,7 +299,8 @@ public class GitHubClientSnapshotTests
         var old = Bench(1);
         var updated = Bench(2);
         var edited = false;
-        var workoutPath = "https://api.github.com/repos/sv/gym/contents/data/2026-12-13-bench-press.json";
+        var workoutPath =
+            "https://api.github.com/repos/sv/gym/contents/data/2026-12-13-bench-press.json?ref=main";
         var snapshot = SnapshotOf(("2026-12-13-bench-press.json", "old-sha", old));
 
         var (client, handler, _) = CreateClient(req =>

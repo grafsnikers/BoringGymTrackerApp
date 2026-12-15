@@ -18,7 +18,11 @@ public class GitHubClientTests
     private const string Token = "tok";
 
     private static (GitHubClient Client, FakeHttpHandler Handler, FakeJsRuntime Js) CreateClient(
-        params Func<HttpRequestMessage, HttpResponseMessage>[] responders)
+        params Func<HttpRequestMessage, HttpResponseMessage>[] responders) =>
+        CreateClient("main", responders);
+
+    private static (GitHubClient Client, FakeHttpHandler Handler, FakeJsRuntime Js) CreateClient(
+        string branch, params Func<HttpRequestMessage, HttpResponseMessage>[] responders)
     {
         var handler = new FakeHttpHandler(responders);
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
@@ -26,7 +30,7 @@ public class GitHubClientTests
         js.Storage["gymtracker.token"] = Token;
         js.Storage["gymtracker.owner"] = Owner;
         js.Storage["gymtracker.repo"] = Repo;
-        js.Storage["gymtracker.branch"] = "main";
+        js.Storage["gymtracker.branch"] = branch;
         return (new GitHubClient(http, new GitHubSettingsStore(js)), handler, js);
     }
 
@@ -191,7 +195,7 @@ public class GitHubClientTests
         Assert.NotNull(restored);
         Assert.Equal(workout.Date, restored.Date);
         Assert.Equal(
-            "https://api.github.com/repos/sv/gym/contents/data/2026-12-13-bench-press.json",
+            "https://api.github.com/repos/sv/gym/contents/data/2026-12-13-bench-press.json?ref=main",
             handler.Requests[0].RequestUri!.ToString());
     }
 
@@ -221,7 +225,7 @@ public class GitHubClientTests
         var put = handler.Requests[1];
         Assert.Equal(HttpMethod.Put, put.Method);
         Assert.Equal(
-            "https://api.github.com/repos/sv/gym/contents/data/2026-12-13-bench-press.json",
+            "https://api.github.com/repos/sv/gym/contents/data/2026-12-13-bench-press.json?ref=main",
             put.RequestUri!.ToString());
 
         using var payload = JsonDocument.Parse(handler.RequestBodies[1]!);
@@ -242,6 +246,43 @@ public class GitHubClientTests
 
         using var payload = JsonDocument.Parse(handler.RequestBodies[1]!);
         Assert.Equal("current-sha", payload.RootElement.GetProperty("sha").GetString());
+    }
+
+    [Fact]
+    public async Task SaveWorkout_FaylEsNaVetkeNeDefault_ShaChitaetsyaSSRefVetkiNe422()
+    {
+        // Сценарий с телефона: файл уже лежит на ветке vova (предыдущий автосейв),
+        // на main (default) его нет. GET sha без ?ref=vova читает main → 404 →
+        // PUT без sha → 422 «invalid request "sha" wasn't supplied».
+        var (client, handler, _) = CreateClient("vova", request =>
+        {
+            if (request.Method == HttpMethod.Put)
+            {
+                var body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                using var payload = JsonDocument.Parse(body);
+                return payload.RootElement.TryGetProperty("sha", out _)
+                    ? FakeHttpHandler.Json(HttpStatusCode.OK, """{"content":{"sha":"updated"}}""")
+                    : FakeHttpHandler.Json(
+                        HttpStatusCode.UnprocessableEntity,
+                        """{"message":"invalid request \"sha\" wasn't supplied"}""");
+            }
+
+            // файл есть только на ветке vova: GET с ?ref=vova отдаёт sha, без ref (main) — 404
+            return request.RequestUri!.Query.Contains("ref=vova", StringComparison.Ordinal)
+                ? JsonOk("""{"name":"f.json","path":"data/f.json","sha":"sha-on-vova"}""")
+                : FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}""");
+        });
+
+        await client.SaveWorkoutAsync(SampleWorkout()); // не должно падать в 422
+
+        // sha прочитан именно с настроенной ветки
+        var getSha = handler.Requests[0];
+        Assert.Equal(HttpMethod.Get, getSha.Method);
+        Assert.Contains("ref=vova", getSha.RequestUri!.Query, StringComparison.Ordinal);
+
+        using var putPayload = JsonDocument.Parse(handler.RequestBodies[1]!);
+        Assert.Equal("sha-on-vova", putPayload.RootElement.GetProperty("sha").GetString());
+        Assert.Equal("vova", putPayload.RootElement.GetProperty("branch").GetString());
     }
 
     [Fact]

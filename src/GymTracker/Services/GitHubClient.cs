@@ -576,8 +576,14 @@ public sealed class GitHubClient
         return request;
     }
 
+    /// <summary>
+    /// URL файла Contents API с ?ref=настроенной ветки. Без ref GET читает
+    /// default-ветку (main): на не-default ветке sha «терялся» (404 с main),
+    /// PUT уходил без sha и GitHub отвечал 422 «sha wasn't supplied», хотя
+    /// файл уже лежал в настроенной ветке.
+    /// </summary>
     private static string ContentsUrl(GitHubConfig config, string path) =>
-        $"{config.RepoUrl}/contents/{path}";
+        $"{config.RepoUrl}/contents/{path}?ref={Uri.EscapeDataString(config.Branch)}";
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
     {
