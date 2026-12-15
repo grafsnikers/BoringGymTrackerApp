@@ -557,6 +557,9 @@ main {
     transform: scale(.97);
 }
 
+/* Общий keyframe: .record-card, .set-row, .save-status, .suggest-list (тикет 03)
+   и .detail-enter на /history и /exercises (тикет 04). Переименование заденет
+   все эти места. */
 @keyframes record-fade-down {
     from { opacity: 0; transform: translateY(-6px); }
     to { opacity: 1; transform: none; }
@@ -584,6 +587,41 @@ main {
     75% { transform: translateX(4px); }
 }
 
+/* ---- Моушен: /history и /exercises (тикет 04 карты .scratch/ui-polish) ----
+   Те же правила, что у /record (тикет 03): mount-only @keyframes (ветки рендера
+   вставляются диффом Blazor при смене _loading/_selected), только transform/opacity,
+   длительности — токены :root. Задержка stagger'а задаётся инлайном из Razor
+   (Math.Min(index, 5) × --motion-fast) — детерминированно, не зависит от позиции
+   узла среди сиблингов. .workout-card: fill-mode backwards (в from-состоянии во
+   время задержки; по завершении — естественные стили, :active-фидбэк живёт). */
+
+/* Карточка списка: fade-up при появлении; задержка — инлайн animation-delay */
+.workout-card {
+    animation: list-fade-up var(--motion-base) var(--ease-out) backwards;
+}
+
+/* Ветка деталей тренировки/упражнения: одно fade+slide на всю ветку (переход
+   «список → карточки»). Референс — record-fade-down (translateY(-6px)): вход в
+   тренировку приходит сверху, как «вытащенную» из списка. */
+.detail-enter {
+    animation: record-fade-down var(--motion-base) var(--ease-out);
+}
+
+/* Текст загрузки и пустоты: аккуратное появление без движения */
+.fade-in {
+    animation: fade-in var(--motion-base) var(--ease-out);
+}
+
+@keyframes list-fade-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
 /* ---- Моушен: prefers-reduced-motion ----
    Гасим всю анимацию и трэнзиции. Приём «звёздочка + 0.01ms !important» — рабочая
    community-конвенция (принята тикетом 02). Ограничение: scrollIntoView({behavior:'smooth'})
@@ -592,6 +630,9 @@ main {
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
+        animation-delay: 0s !important; /* stagger-задержки тикета 04: иначе карточки
+                                            висят в from-состоянии (opacity: 0) до своей
+                                            задержки — до 600 мс «мигающей пустоты» */
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;

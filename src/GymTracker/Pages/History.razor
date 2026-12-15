@@ -7,7 +7,7 @@
 
 @if (_loading)
 {
-    <div class="card-dark text-muted">Загружаю тренировки…</div>
+    <div class="card-dark text-muted fade-in" @key='"loading"'>Загружаю тренировки…</div>
 }
 else if (_error is not null)
 {
@@ -17,17 +17,22 @@ else if (_selected is null)
 {
     @if (_workouts.Count == 0)
     {
-        <div class="card-dark text-muted">
+        <div class="card-dark text-muted fade-in" @key='"empty"'>
             Тренировок пока нет. Запишите первую на экране «Запись» — она появится здесь.
         </div>
     }
     else
     {
-        @foreach (var workout in _workouts)
+        @foreach (var item in _workouts.Select((w, i) => (Workout: w, Index: i)))
         {
+            var workout = item.Workout;
             var exerciseCount = workout.Exercises.Count;
             var setCount = workout.Exercises.Sum(e => e.Sets.Count);
-            <div class="card-dark workout-card" @onclick="@(() => _selected = workout)">
+            // Stagger появления списка (тикет 04): задержка растёт до 6-й карточки
+            // (min(index, 5) шагов --motion-fast, максимум 600 мс) и дальше не растёт —
+            // длинная история не даёт «догоняющего» хвоста. Формула зафиксирована в тикете.
+            var enterDelay = Math.Min(item.Index, 5);
+            <div class="card-dark workout-card" style="animation-delay: calc(var(--motion-fast) * @enterDelay)" @onclick="@(() => _selected = workout)">
                 <div class="workout-card-date">📅 @workout.Date.ToString("D")</div>
                 <div class="text-muted" style="font-size: .85rem;">
                     @RussianPluralization.Pluralize(exerciseCount, "упражнение", "упражнения", "упражнений") ·
@@ -39,34 +44,39 @@ else if (_selected is null)
 }
 else
 {
-    <button class="btn-back" @onclick="@(() => _selected = null)">← К списку</button>
+    // .detail-enter: вся ветка тренировки появляется одним fade+slide (тикет 04) —
+    // переход «список → тренировка» объясняет, где ты теперь. Mount-only: ветка
+    // вставляется диффом при смене _selected.
+    <div class="detail-enter">
+        <button class="btn-back" @onclick="@(() => _selected = null)">← К списку</button>
 
-    <div class="card-dark">
-        <div class="workout-card-date">📅 @_selected.Date.ToString("D")</div>
-    </div>
-
-    @if (_selected.Exercises.Count == 0)
-    {
-        <div class="card-dark text-muted">В этой тренировке не было упражнений.</div>
-    }
-
-    @foreach (var exercise in _selected.Exercises)
-    {
         <div class="card-dark">
-            <div class="exercise-name">💪 @exercise.Name</div>
-
-            @if (exercise.Sets.Count == 0)
-            {
-                <div class="text-muted" style="font-size: .85rem;">Подходов не записано.</div>
-            }
-            @foreach (var set in exercise.Sets)
-            {
-                <div class="set-row">
-                    <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps повторов</span>
-                </div>
-            }
+            <div class="workout-card-date">📅 @_selected.Date.ToString("D")</div>
         </div>
-    }
+
+        @if (_selected.Exercises.Count == 0)
+        {
+            <div class="card-dark text-muted">В этой тренировке не было упражнений.</div>
+        }
+
+        @foreach (var exercise in _selected.Exercises)
+        {
+            <div class="card-dark">
+                <div class="exercise-name">💪 @exercise.Name</div>
+
+                @if (exercise.Sets.Count == 0)
+                {
+                    <div class="text-muted" style="font-size: .85rem;">Подходов не записано.</div>
+                }
+                @foreach (var set in exercise.Sets)
+                {
+                    <div class="set-row">
+                        <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps повторов</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
 }
 
 @code {

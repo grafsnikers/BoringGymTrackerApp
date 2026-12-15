@@ -2,7 +2,7 @@
 
 Labels: wayfinder:task
 Type: task
-Status: open
+Status: resolved
 Blocked by: 02-motion-foundation.md
 AFK: да
 
@@ -31,3 +31,48 @@ AFK: да
 - `prefers-reduced-motion: reduce` — анимаций нет.
 
 Источник: карта `.scratch/ui-polish/map.md`, разведка 2026-12-15.
+
+## Answer (2026-12-15)
+
+**Точки** (разметка зеркальная у /history и /exercises):
+
+1. **Вход в тренировку/упражнение**: вся детальная ветка обёрнута в `.detail-enter`
+   (`record-fade-down`, `--motion-base`) — одно fade+slide на всю ветку; mount-only
+   (ветка вставляется диффом при смене `_selected`).
+2. **«← К списку»**: отдельной обратной анимации нет — обратная ветка (список)
+   монтируется заново и проигрывает свой stagger; вариант тикета «либо без анимации,
+   если оба сразу дадут карусель» принят как раз он.
+3. **Stagger прихода списка**: `list-fade-up` (fade-up, `--motion-base`) на
+   `.workout-card`, задержка инлайном из Razor: `animation-delay:
+   calc(var(--motion-fast) * min(index, 5))` — **формула: максимум 5 шагов × 120 мс
+   = 600 мс, растёт до 6-й карточки и дальше не растёт** (индекс через
+   `Select((w, i) => …)`, не nth-child — детерминированно и не зависит от позиции
+   узла среди сиблингов). Fill-mode `backwards`: в from-состоянии во время задержки,
+   по завершении — естественные стили (`:active`-фидбэк не глушится fill'ом).
+4. **Загрузка и пустота**: `.fade-in` (opacity-only, `--motion-base`); обе ветки
+   различаются `@key` (`"loading"` / `"empty"`) — иначе Blazor переиспользует
+   одинаковый DOM-узел на пути «загрузка → пусто» и fade не проигрывается
+   (находка ревью, подтверждена адверсаром).
+
+**Reduced-motion**: в медиа-блок тикета 02 добавлен `animation-delay: 0s !important` —
+без него stagger-задержки (до 600 мс) держали бы карточки в `opacity: 0` при
+выключенной анимации.
+
+**Принятый trade-off**: во время stagger-задержки карточки невидимы, но тапабельны
+(окно ≤ 600 мс после прихода списка) — стандартная цена entrance-анимаций; закрытие
+только JS (`pointer-events` по animationend), не стоит complexity. Зафиксировано
+здесь как решение.
+
+**Общий keyframe**: `record-fade-down` теперь используется и `.detail-enter`
+(/history, /exercises) — в app.css добавлена пометка о совместном использовании
+(находка ревью).
+
+**Проверка**: `dotnet build GymTracker.slnx` — 0/0; `dotnet test` — 279/279;
+драйвер `/run-gymtracker`: `nav /history expect "Открыть «Настройки»" shot
+history-04-dark nav /exercises … shot exercises-04-dark errors` — карточка ошибки
+рендерится (без токена «Загружаю» не успевает), вёрстка цела, `console errors: нет`;
+харнесс `.scratch/history-motion/check.mjs` — задержки 0/0.12/0.24/0.36/0.48/0.6/0.6/0.6 с
+(потолок), `fill: backwards`, `list-fade-up`/`record-fade-down`/`fade-in` на месте;
+reduced-motion: задержки 0s, duration 1e-05s. Ревью-workflow (три линзы +
+адверсар): 9 находок, 5 подтверждены (формула в тикет, `@key`, пометка keyframe —
+закрыты здесь; тап-окно — принято), 4 опровергнуты.

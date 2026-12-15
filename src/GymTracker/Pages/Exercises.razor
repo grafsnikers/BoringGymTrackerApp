@@ -7,7 +7,7 @@
 
 @if (_loading)
 {
-    <div class="card-dark text-muted">Загружаю тренировки…</div>
+    <div class="card-dark text-muted fade-in" @key='"loading"'>Загружаю тренировки…</div>
 }
 else if (_error is not null)
 {
@@ -17,16 +17,21 @@ else if (_selected is null)
 {
     @if (_exercises.Count == 0)
     {
-        <div class="card-dark text-muted">
+        <div class="card-dark text-muted fade-in" @key='"empty"'>
             Упражнений пока нет. Запишите тренировку на экране «Запись» — упражнения появятся здесь.
         </div>
     }
     else
     {
-        @foreach (var exercise in _exercises)
+        @foreach (var item in _exercises.Select((e, i) => (Exercise: e, Index: i)))
         {
+            var exercise = item.Exercise;
             var summary = exercise;
-            <div class="card-dark workout-card" @onclick="@(() => SelectExercise(summary))">
+            // Stagger появления списка (тикет 04): задержка растёт до 6-й карточки
+            // (min(index, 5) шагов --motion-fast, максимум 600 мс) и дальше не растёт —
+            // длинная история не даёт «догоняющего» хвоста. Формула зафиксирована в тикете.
+            var enterDelay = Math.Min(item.Index, 5);
+            <div class="card-dark workout-card" style="animation-delay: calc(var(--motion-fast) * @enterDelay)" @onclick="@(() => SelectExercise(summary))">
                 <div class="exercise-name">💪 @exercise.Name</div>
                 <div class="text-muted" style="font-size: .85rem;">
                     @RussianPluralization.Pluralize(exercise.SetCount, "подход", "подхода", "подходов") ·
@@ -38,26 +43,32 @@ else if (_selected is null)
 }
 else
 {
-    <button class="btn-back" @onclick="@(() => _selected = null)">← К списку</button>
+    // .detail-enter: вся ветка упражнения появляется одним fade+slide (тикет 04) —
+    // переход «список → хронология» объясняет, где ты теперь. Mount-only: ветка
+    // вставляется диффом при смене _selected. Строки хронологии (.set-row) уже
+    // анимируются тикетом 03 — их не трогаем.
+    <div class="detail-enter">
+        <button class="btn-back" @onclick="@(() => _selected = null)">← К списку</button>
 
-    <div class="card-dark">
-        <div class="exercise-name">💪 @_selected</div>
-    </div>
+        <div class="card-dark">
+            <div class="exercise-name">💪 @_selected</div>
+        </div>
 
-    @if (_timeline.Count == 0)
-    {
-        <div class="card-dark text-muted">Подходов по этому упражнению не записано.</div>
-    }
-    else
-    {
-        @foreach (var entry in _timeline)
+        @if (_timeline.Count == 0)
         {
-            <div class="set-row">
-                <span class="text-muted" style="font-size: .85rem;">@entry.Date.ToString("D")</span>
-                <span>@SetPrefill.WeightText(entry.Weight) кг × @entry.Reps повторов</span>
-            </div>
+            <div class="card-dark text-muted">Подходов по этому упражнению не записано.</div>
         }
-    }
+        else
+        {
+            @foreach (var entry in _timeline)
+            {
+                <div class="set-row">
+                    <span class="text-muted" style="font-size: .85rem;">@entry.Date.ToString("D")</span>
+                    <span>@SetPrefill.WeightText(entry.Weight) кг × @entry.Reps повторов</span>
+                </div>
+            }
+        }
+    </div>
 }
 
 @code {

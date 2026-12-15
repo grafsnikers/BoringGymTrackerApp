@@ -31,10 +31,10 @@ Labels: wayfinder:map
 - [01 — research: межстраничные переходы и reduced-motion в Blazor WASM](issues/01-research-motion-api.md) (research, AFK, 2026-12-15): тикет 06 — **делать через View Transitions API** (iOS 18+, ~93%; фолбэк «мгновенная смена», JS-fade только запасной путь);mount-only анимации подтверждены диффом Blazor; `scrollIntoView smooth` CSS не гасится — нужен JS matchMedia-check; готовые сниппеты и ограничения метода — [research-motion-api.md](research-motion-api.md).
 - [02 — task: моушен-фундамент — токены и prefers-reduced-motion](issues/02-motion-foundation.md) (task, AFK, 2026-12-15): токены `--motion-fast: 120ms` / `--motion-base: 200ms` / `--motion-slow: 320ms` / `--ease-out: cubic-bezier(0.2, 0.7, 0.3, 1)` в `:root` app.css (единые для тем) + медиа-блок `prefers-reduced-motion` в конце (приём «звёздочка + 0.01ms !important» принят рабочим); JS-скролл под медиа-блоком не гасится — matchMedia-check остаётся на тикет 03; правила раздела (transform/opacity, mount-only, без height/margin в /record) — комментарием у токенов; 279/279, headless-смоун /record тёмная/светлая — вёрстка идентична, errors нет.
 - [03 — task: анимации /record](issues/03-record-motion.md) (task, AFK, 2026-12-15): все пять точек + контейнер подсказок и matchMedia-check JS-скролла (хвост 02) — mount-only `@keyframes` из токенов, только transform/opacity (вспышка строки — `::after` с opacity); `@key` у `.set-row` не введён (обоснование в тикете); анимации не перезапускаются на перерисовках автосейва — проверено `getAnimations()` харнессом `.scratch/record-motion/check.mjs`; reduced-motion гасит; 279/279, errors нет.
+- [04 — task: анимации /history и /exercises](issues/04-history-exercises-motion.md) (task, AFK, 2026-12-15): детальная ветка — `.detail-enter` (record-fade-down); stagger списка — `list-fade-up` с инлайн-задержкой `calc(var(--motion-fast) * min(index, 5))`, потолок 600 мс, fill `backwards`; загрузка/пустота — `.fade-in` с `@key` (иначе переиспользование узла на loading→empty); reduced-motion получил `animation-delay: 0s !important`; тап-окно во время задержки принято как trade-off; 279/279, errors нет, харнесс `.scratch/history-motion/check.mjs`.
 
 ## Открытые тикеты
 
-- [04 — task: анимации /history и /exercises](issues/04-history-exercises-motion.md) (task, AFK), blocked by 02.
 - [05 — task: микровзаимодействия обёртки — тап-бар, тема, кнопки](issues/05-chrome-motion.md) (task, AFK), blocked by 02.
 - [06 — task: межстраничные переходы](issues/06-page-transitions.md) (task, AFK), blocked by 02 (01 закрыт; вердикт — делать через View Transitions).
 - [07 — task: логотип — концепт и SVG-исходник](issues/07-logo-concept.md) (task, AFK, фронтир).
@@ -45,7 +45,7 @@ Labels: wayfinder:map
 
 (нет)
 
-Порядок: 02 — корень (разблокирует 03–06), закрыт 2026-12-15; 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research); 03 закрыт 2026-12-15. Фронтир: 04, 05, 06 (разблокированы 02), 07.
+Порядок: 02 — корень (разблокирует 03–06), закрыт 2026-12-15; 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research); 03, 04 закрыты 2026-12-15. Фронтир: 05, 06 (разблокированы 02), 07.
 
 ## Not yet specified
 
