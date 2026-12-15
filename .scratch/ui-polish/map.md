@@ -28,14 +28,15 @@ Labels: wayfinder:map
 
 <!-- индекс: одна строка на закрытый тикет — гист + ссылка, детали живут в тикете -->
 
+- [01 — research: межстраничные переходы и reduced-motion в Blazor WASM](issues/01-research-motion-api.md) (research, AFK, 2026-12-15): тикет 06 — **делать через View Transitions API** (iOS 18+, ~93%; фолбэк «мгновенная смена», JS-fade только запасной путь);mount-only анимации подтверждены диффом Blazor; `scrollIntoView smooth` CSS не гасится — нужен JS matchMedia-check; готовые сниппеты и ограничения метода — [research-motion-api.md](research-motion-api.md).
+
 ## Открытые тикеты
 
-- [01 — research: межстраничные переходы и reduced-motion в Blazor WASM](issues/01-research-motion-api.md) (research, AFK, фронтир).
 - [02 — task: моушен-фундамент — токены и prefers-reduced-motion](issues/02-motion-foundation.md) (task, AFK, фронтир).
 - [03 — task: анимации /record](issues/03-record-motion.md) (task, AFK), blocked by 02.
 - [04 — task: анимации /history и /exercises](issues/04-history-exercises-motion.md) (task, AFK), blocked by 02.
 - [05 — task: микровзаимодействия обёртки — тап-бар, тема, кнопки](issues/05-chrome-motion.md) (task, AFK), blocked by 02.
-- [06 — task: межстраничные переходы](issues/06-page-transitions.md) (task, AFK), blocked by 01, 02.
+- [06 — task: межстраничные переходы](issues/06-page-transitions.md) (task, AFK), blocked by 02 (01 закрыт; вердикт — делать через View Transitions).
 - [07 — task: логотип — концепт и SVG-исходник](issues/07-logo-concept.md) (task, AFK, фронтир).
 - [08 — task: иконки PWA из логотипа](issues/08-pwa-icons.md) (task, AFK), blocked by 07.
 - [09 — task: финальная визуальная проверка и ревью](issues/09-visual-review.md) (task, AFK), blocked by 03, 04, 05, 08.
@@ -44,7 +45,7 @@ Labels: wayfinder:map
 
 (нет)
 
-Порядок: 01 и 02 — корень, брать любой первым (02 разблокирует 03–06, 01 — только 06); 07 — независимая ветка (логотип), 08 и 09 — хвост. Фронтир: 01, 02, 07.
+Порядок: 02 — корень (разблокирует 03–06); 07 — независимая ветка (логотип), 08 и 09 — хвост. 01 закрыт (research). Фронтир: 02, 07.
 
 ## Not yet specified
 

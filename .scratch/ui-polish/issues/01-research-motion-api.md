@@ -2,7 +2,7 @@
 
 Labels: wayfinder:research
 Type: research
-Status: open
+Status: resolved
 Blocked by: —
 AFK: да
 
@@ -30,3 +30,17 @@ AFK: да
 - Никаких правок в `src/` — тикет только фиксирует факты.
 
 Источник: разведка 2026-12-15 (агент motion), карта `.scratch/ui-polish/map.md`.
+
+## Resolution (2026-12-15, research-сессия wayfinder, AFK)
+
+Артефакт: [research-motion-api.md](../research-motion-api.md) — ответы по пунктам 1–5 со ссылками на источники, вердикт по тикету 06, готовые сниппеты (медиа-блок `prefers-reduced-motion`, JS-check для `scrollIntoView`), раздел «Ограничения метода» (ничего не гонялось в браузере; эмпирика по iOS невозможна). Правок в `src/` нет.
+
+**Вердикт по тикету 06: делать — через View Transitions API** (same-document, Safari/iOS 18+, глобально 93.33% — caniuse), дефолтный opacity-кросс-фейд уже соответствует правилу «только transform/opacity»; на iOS <18 — фолбэк «мгновенная смена» по паттерну MDN `if (!document.startViewTransition)`. JS-fade — только запасной путь, если headless-проверка интеграции с Blazor провалится.
+
+Ключевые следствия для тикетов 03–06:
+
+- Блин-интеграции VT нет (dotnet/aspnetcore#47164 → #10389 открыт); ручная интеграция через JS-хелпер + `LocationChanged` признана командой Blazor приемлемой.
+- Засада из #47164: при загрузке данных в `OnInitializedAsync` переход анимирует **плейсхолдер** («Загружаю тренировки…»), контент приедет вторым шагом — закладывать «двухступенчатость» в 06.
+- `scrollIntoView({behavior:'smooth'})` (index.html:53-60) CSS-медиа-блоком **не гасится** (явный 'smooth' приоритетнее CSS) — нужен `matchMedia` check в JS; сниппет в артефакте, забрать в тикет 03.
+- Mount-only анимации подтверждены по `RenderTreeDiffBuilder.cs`: без `@key` — Match/переиспользование узла, `StateHasChanged` (тики автосейва) анимацию не перезапускает; с `@key` — move перемещает узел без пересоздания. В артефакте — дешёвая headless-проверка для 03.
+- Анимировать только `transform`/`opacity`; blur/box-shadow — repaint каждого кадра. `save-data` на iOS не поддерживается, Low Power Mode web-API не имеет — единственный сигнал `prefers-reduced-motion` (Safari 10.1+).

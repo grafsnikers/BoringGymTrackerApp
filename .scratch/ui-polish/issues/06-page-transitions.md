@@ -3,7 +3,7 @@
 Labels: wayfinder:task
 Type: task
 Status: open
-Blocked by: 01-research-motion-api.md, 02-motion-foundation.md
+Blocked by: 02-motion-foundation.md (01 закрыт 2026-12-15)
 AFK: да
 
 ## Question
@@ -25,3 +25,5 @@ AFK: да
 - Никаких правок в доменной логике; изменения — CSS + при необходимости JS-хелпер в `index.html`.
 
 Источник: карта `.scratch/ui-polish/map.md`; заблокирован research-тикетом намеренно — не начинать без фактов.
+
+**Факты уже есть** (тикет 01 закрыт): вердикт — **делать через View Transitions API**, детали, засады (плейсхолдер загрузки, тайминг VT в WASM) и чек-лист проверок — в [research-motion-api.md](../research-motion-api.md), разделы 1–2 и «Ограничения метода». Пункт «если тикет 01 признал целесообразным» снят: делать.
