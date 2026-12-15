@@ -2,7 +2,7 @@
 
 Labels: wayfinder:task
 Type: task
-Status: open
+Status: resolved
 Blocked by: —
 AFK: да
 
@@ -27,3 +27,37 @@ AFK: да
 - В тикете зафиксировано: какие токены введены и какие значения (чтобы 03–06 не выдумывали свои миллисекунды).
 
 Источник: карта `.scratch/ui-polish/map.md`, разведка 2026-12-15.
+
+## Answer
+
+Закрыто 2026-12-15 (task/AFK).
+
+**Введённые токены** (`:root` в `app.css`, рядом с палитрой; одинаковые для обеих тем):
+
+| токен | значение | для чего |
+|---|---|---|
+| `--motion-fast` | `120ms` | тап-фидбэк (`:active`, нажатия) |
+| `--motion-base` | `200ms` | появление элементов (карточки, подсказки, новые строки) |
+| `--motion-slow` | `320ms` | смена экрана (переходы страниц) |
+| `--ease-out` | `cubic-bezier(0.2, 0.7, 0.3, 1)` | единая кривая |
+
+Тикеты 03–06 берут **только эти значения** — своих миллисекунд не выдумывают.
+
+**Медиа-блок** — в конце `app.css`: приём «звёздочка + `0.01ms !important`» (сниппет из
+[research-motion-api.md](../research-motion-api.md) §3, принят как рабочий): гасит
+`animation-duration` / `animation-iteration-count` / `transition-duration` / `scroll-behavior`.
+**JS-скролл под ним не гасится** (явный `behavior:'smooth'` приоритетнее CSS) — это зафиксировано
+комментарием в `app.css` и остаётся на тикет 03: в focusin-хелпере `index.html` matchMedia-check
+сниппет уже готов (research §3 «JS-скролл»).
+
+**Комментарий-шапка** раздела моушена — в том же месте, что токены: правила «только
+transform/opacity», «в /record никаких height/margin», «анимации mount-only».
+
+Палитра и `--bg` не тронуты.
+
+Проверка: `dotnet build GymTracker.slnx` — 0/0; `dotnet test src/GymTracker.Tests` — 279/279;
+headless-смоун `nav /record expect "Запись тренировки" shot … theme` в тёмной и светлой теме —
+вёрстка идентична (различается только палитра), `console errors: нет`. Скриншоты:
+`%TEMP%/gymtracker-shots/motion-base-dark.png`, `motion-base-light.png`.
+
+Новых тикетов не всплыло.

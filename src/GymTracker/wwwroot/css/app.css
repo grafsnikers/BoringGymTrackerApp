@@ -29,6 +29,16 @@
     --ok: #3fa66a;
     --border: #2d3742;
     --tabbar-h: 56px;
+
+    /* Моушен (тикеты 03–06 карты .scratch/ui-polish): три длительности и одна кривая,
+       одинаковые для тёмной и светлой темы. Правила раздела: анимировать только
+       transform/opacity (композиция, без layout/paint); в /record — никаких height/margin
+       из-за record-keyboard-spacer и smooth-скролла; анимации mount-only (@keyframes —
+       не перезапускаются диффом Blazor), см. research-motion-api.md. */
+    --motion-fast: 120ms; /* тап-фидбэк (:active, нажатия) */
+    --motion-base: 200ms; /* появление элементов (карточки, подсказки, новые строки) */
+    --motion-slow: 320ms; /* смена экрана (переходы страниц) */
+    --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
 /* Светлая тема: переопределяем те же переменные (селектор специфичнее :root) */
@@ -471,4 +481,18 @@ main {
 
 .loading-progress-text:after {
     content: var(--blazor-load-percentage-text, "Загрузка…");
+}
+
+/* ---- Моушен: prefers-reduced-motion ----
+   Гасим всю анимацию и трэнзиции. Приём «звёздочка + 0.01ms !important» — рабочая
+   community-конвенция (принята тикетом 02). Ограничение: scrollIntoView({behavior:'smooth'})
+   из focusin-хелпера (index.html) CSS-блоком НЕ гасится — явный behavior приоритетнее
+   scroll-behavior; matchMedia-check в JS добавит тикет 03 (сниппет в research-motion-api.md). */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }
