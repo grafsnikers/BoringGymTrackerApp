@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- GymTracker — знак «гиря» (тикет 07 карты .scratch/ui-polish).
+     Палитра: --accent тёмной темы #4f8ef7 (css/app.css); новых цветов нет.
+     Вариант «с фоном» (recipe для тикета 08): тот же знак поверх
+     <rect width="512" height="512" fill="#101418"/> (--bg тёмной темы).
+     Safe zone: знак внутри bbox 95..417 × 136..376 — центральные ~63% квадрата,
+     круговая маска Android (safe zone 80%) не срезает. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- корпус -->
+  <circle cx="256" cy="297" r="120" fill="#4f8ef7"/>
+  <!-- ручка: дуга с ножками, нижние концы ножек тонут в корпусе -->
+  <path d="M 176 247 L 176 197 A 80 80 0 0 1 336 197 L 336 247"
+        fill="none" stroke="#4f8ef7" stroke-width="44"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
