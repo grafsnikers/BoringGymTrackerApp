@@ -47,6 +47,23 @@ public sealed class GithubRateLimitException : GithubApiException
     public DateTimeOffset? ResetAt { get; }
 }
 
+/// <summary>
+/// Временный троттлинг GitHub: 429, secondary rate limit или abuse detection.
+/// В отличие от <see cref="GithubRateLimitException"/> проходит через минуты и
+/// не связано с часовым окном в 5000 запросов.
+/// </summary>
+public sealed class GithubThrottledException : GithubApiException
+{
+    public GithubThrottledException(string message, int statusCode, DateTimeOffset? retryAt)
+        : base(message, statusCode)
+    {
+        RetryAt = retryAt;
+    }
+
+    /// <summary>Когда повторить запрос, если GitHub прислал Retry-After.</summary>
+    public DateTimeOffset? RetryAt { get; }
+}
+
 /// <summary>404: репозиторий, файл или ресурс не найдены.</summary>
 public sealed class GithubNotFoundException : GithubApiException
 {

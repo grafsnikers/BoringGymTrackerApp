@@ -346,6 +346,96 @@ public class GitHubClientTests
     }
 
     [Fact]
+    public async Task GetWorkout_404SRateLimitHeaders_ThrowsNotFoundNotRateLimit()
+    {
+        // GitHub присылает X-RateLimit-* у ВСЕХ ответов, поэтому «файла нет»
+        // (404 с остатком 4999) — не «превышен лимит запросов»
+        var (client, _, _) = CreateClient(_ =>
+        {
+            var response = FakeHttpHandler.Json(
+                HttpStatusCode.NotFound, """{"message":"Not Found"}""");
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Limit", "5000");
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "4999");
+            return response;
+        });
+
+        var ex = await Assert.ThrowsAsync<GithubNotFoundException>(
+            () => client.GetWorkoutAsync("data/2026-12-13-bench-press.json"));
+
+        Assert.Equal(404, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task SaveWorkout_404SRateLimitHeaders_ThrowsNotFoundNotRateLimit()
+    {
+        // PUT в несуществующую ветку / репозиторий без прав: 404 — это «не найдено»,
+        // а не лимит (именно этот путь показывал «превышен лимит» при любой ошибке)
+        var (client, _, _) = CreateClient(
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // GET sha
+            _ =>
+            {
+                var response = FakeHttpHandler.Json(
+                    HttpStatusCode.NotFound, """{"message":"Branch does not exist"}""");
+                response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "4999");
+                return response;
+            }); // PUT → 404
+
+        var ex = await Assert.ThrowsAsync<GithubNotFoundException>(
+            () => client.SaveWorkoutAsync(SampleWorkout()));
+
+        Assert.Equal(404, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetWorkout_404WithRemainingZero_ThrowsRateLimit()
+    {
+        // настоящий лимит на том же пути не потерян: 404 + Remaining=0 — это лимит
+        var (client, _, _) = CreateClient(_ =>
+        {
+            var response = FakeHttpHandler.Json(
+                HttpStatusCode.NotFound, """{"message":"Not Found"}""");
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "0");
+            return response;
+        });
+
+        await Assert.ThrowsAsync<GithubRateLimitException>(
+            () => client.GetWorkoutAsync("data/2026-12-13-bench-press.json"));
+    }
+
+    [Fact]
+    public async Task SaveWorkout_SecondaryRateLimit_ThrowsThrottledNotRateLimit()
+    {
+        // secondary limit проходит через минуты: свой текст, не «5000 запросов в час»
+        var (client, _, _) = CreateClient(
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // GET sha
+            _ =>
+            {
+                var response = FakeHttpHandler.Json(
+                    HttpStatusCode.Forbidden,
+                    """{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again."}""");
+                response.Headers.TryAddWithoutValidation("Retry-After", "60");
+                return response;
+            });
+
+        var ex = await Assert.ThrowsAsync<GithubThrottledException>(
+            () => client.SaveWorkoutAsync(SampleWorkout()));
+
+        Assert.Contains("частоту запросов", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(ex.RetryAt);
+    }
+
+    [Fact]
+    public async Task ListWorkouts_429_ThrowsThrottled()
+    {
+        var (client, _, _) = CreateClient(_ => FakeHttpHandler.Json(
+            (HttpStatusCode)429, """{"message":"You have exceeded a secondary rate limit."}"""));
+
+        var ex = await Assert.ThrowsAsync<GithubThrottledException>(() => client.ListWorkoutsAsync());
+
+        Assert.Equal(429, ex.StatusCode);
+    }
+
+    [Fact]
     public async Task SaveWorkout_НекорректныйRepo_ThrowsNotConfiguredWithoutRequest()
     {
         var (client, handler, js) = CreateClient(_ => JsonOk("[]"));

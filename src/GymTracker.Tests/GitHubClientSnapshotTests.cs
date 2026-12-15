@@ -264,6 +264,35 @@ public class GitHubClientSnapshotTests
     }
 
     [Fact]
+    public async Task ListWorkouts_Snapshot200WithRemainingZero_NeRateLimit()
+    {
+        // Remaining=0 на успешном 200 — это «последний разрешённый запрос в окне»,
+        // а не ошибка чтения: снапшот битый → fallback на пофайловый путь,
+        // ложного «превышен лимит запросов» на экране истории нет
+        var (client, _, _) = CreateClient(req =>
+        {
+            var uri = req.RequestUri!.ToString();
+            if (uri == DirectoryUrl)
+            {
+                return JsonOk(DirectoryListing(("2026-12-13-bench-press.json", "s1")));
+            }
+
+            if (uri == SnapshotUrl)
+            {
+                var response = JsonOk("""{"name":"latest.json","content":"not-base64!!!"}""");
+                response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "0");
+                return response;
+            }
+
+            return FileContent(Sample(13));
+        });
+
+        var workouts = await client.ListWorkoutsAsync();
+
+        Assert.Single(workouts);
+    }
+
+    [Fact]
     public async Task ListWorkouts_EditedFile_StaleSnapshotSha_RefetchedAfterEdit()
     {
         var old = Bench(1);

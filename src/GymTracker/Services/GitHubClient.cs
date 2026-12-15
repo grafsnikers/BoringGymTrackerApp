@@ -286,14 +286,18 @@ public sealed class GitHubClient
 
         using (response)
         {
-            if (IsRateLimited(response))
-            {
-                throw BuildRateLimitException(response);
-            }
-
             if (!response.IsSuccessStatusCode)
             {
-                return null; // 404 (снапшота нет) и прочие ошибки — fallback
+                // 404 (снапшота нет) и прочие ошибки — fallback на пофайловое чтение;
+                // наверх пробрасываем только явный лимит (Remaining=0). Проверка
+                // стоит ПОСЛЕ isSuccess: у успешного 200 Remaining может быть 0,
+                // и это не ошибка чтения.
+                if (IsRateLimited(response))
+                {
+                    throw BuildRateLimitException(response);
+                }
+
+                return null;
             }
 
             try
@@ -598,6 +602,13 @@ public sealed class GitHubClient
         var status = (int)response.StatusCode;
         var apiMessage = await TryReadApiMessageAsync(response);
 
+        // Троттлинг отделяем от лимита до разбора статусов: 403 приходит и на
+        // нехватку прав, и на secondary limit, и на abuse detection.
+        if (IsThrottled(response, apiMessage))
+        {
+            throw BuildThrottleException(response, status);
+        }
+
         switch (response.StatusCode)
         {
             case HttpStatusCode.Unauthorized:
@@ -618,7 +629,11 @@ public sealed class GitHubClient
                     403);
 
             case HttpStatusCode.NotFound:
-                if (HasRateLimitHeaders(response))
+                // НЕ «любой 404 с заголовками лимита»: GitHub присылает X-RateLimit-*
+                // у всех ответов, поэтому лимитом считается только явный Remaining=0
+                // (ср. CheckRepositoryAsync). Иначе «нет такой ветки/файла/репозитория»
+                // и «нет прав у токена» показывались бы как «превышен лимит запросов».
+                if (IsRateLimited(response))
                 {
                     throw BuildRateLimitException(response);
                 }
@@ -641,14 +656,57 @@ public sealed class GitHubClient
             ? $"{(int)duration.TotalMinutes} мин"
             : $"{Math.Max(1, duration.Seconds)} с";
 
-    /// <summary>Есть ли у ответа заголовки GitHub rate limit.</summary>
-    private static bool HasRateLimitHeaders(HttpResponseMessage response) =>
-        response.Headers.Contains("X-RateLimit-Remaining")
-        || response.Headers.Contains("X-RateLimit-Limit");
-
+    /// <summary>
+    /// Исчерпан ли часовой лимит запросов: 403 + X-RateLimit-Remaining: 0.
+    /// Именно Remaining=0, а не наличие заголовков — GitHub присылает
+    /// X-RateLimit-* у практически всех ответов (и у 200, и у 404).
+    /// </summary>
     private static bool IsRateLimited(HttpResponseMessage response) =>
         response.Headers.TryGetValues("X-RateLimit-Remaining", out var values)
         && values.FirstOrDefault() == "0";
+
+    /// <summary>
+    /// Временный троттлинг GitHub: 429 либо 403 с явным «secondary rate limit» /
+    /// «abuse detection» в message. Проходит через минуты и к часовому окну
+    /// 5000 запросов отношения не имеет — свой текст ошибки.
+    /// </summary>
+    private static bool IsThrottled(HttpResponseMessage response, string? apiMessage) =>
+        response.StatusCode == (HttpStatusCode)429
+        || (response.StatusCode == HttpStatusCode.Forbidden && apiMessage is not null
+            && (apiMessage.Contains("secondary rate limit", StringComparison.OrdinalIgnoreCase)
+                || apiMessage.Contains("abuse detection", StringComparison.OrdinalIgnoreCase)));
+
+    private static GithubThrottledException BuildThrottleException(
+        HttpResponseMessage response, int status)
+    {
+        var delay = TryGetRetryAfter(response);
+        DateTimeOffset? retryAt = delay is { } value ? DateTimeOffset.UtcNow.Add(value) : null;
+        var text = "GitHub временно ограничил частоту запросов — повторите через несколько минут. " +
+                   "Это не превышение часового лимита в 5000 запросов.";
+        if (delay is { } wait && wait > TimeSpan.Zero)
+        {
+            text = $"GitHub временно ограничил частоту запросов — повторите через " +
+                   $"{FormatDuration(wait)}. Это не превышение часового лимита в 5000 запросов.";
+        }
+
+        return new GithubThrottledException(text, status, retryAt);
+    }
+
+    /// <summary>
+    /// Retry-After в секундах (GitHub присылает дельту в секундах; HTTP-date не
+    /// поддерживается — при неразбираемом значении просто нет оценки задержки).
+    /// </summary>
+    private static TimeSpan? TryGetRetryAfter(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("Retry-After", out var values))
+        {
+            return null;
+        }
+
+        return long.TryParse(values.FirstOrDefault(), out var seconds) && seconds >= 0
+            ? TimeSpan.FromSeconds(seconds)
+            : null;
+    }
 
     private static GithubRateLimitException BuildRateLimitException(HttpResponseMessage response)
     {
