@@ -8,7 +8,8 @@ GymTracker — POC личного трекера силовых трениров
 ## Запуск и проверка
 
 - Сборка: `dotnet build src/GymTracker` (SDK 11.0.101).
-- Запуск: `dotnet run` из `src/GymTracker` → http://localhost:5264; с телефона — по IP машины в той же LAN-сети. Хостинг в POC не входит.
+- Запуск: `dotnet run` из `src/GymTracker` → http://localhost:5264; с телефона — по IP машины в той же LAN-сети.
+- Хостинг: публичный GitHub Pages — push в `master` запускает `.github/workflows/pages.yml` (publish → artifact-деплой, без ручного push ветки gh-pages); URL — https://grafsnikers.github.io/BoringGymTrackerApp/ (подпуть; base href подставляется sed'ом в workflow). Push в remote делает только владелец руками (агенту пушить запрещено).
 - Тестового репо/токена GitHub у агентов нет: проверяй сборкой и unit-тестами чистой логики без сети (сериализация, имена файлов `data/<date>-<slug>.json`, debounce/очередь автосохранения). gh CLI не установлен.
 
 ## Конвенции
