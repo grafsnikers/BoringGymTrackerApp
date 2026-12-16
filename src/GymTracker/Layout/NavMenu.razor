@@ -2,19 +2,21 @@
 @inject NavigationManager Nav
 
 <nav class="tabbar">
-    <a class="tabbar-item @Active("/record")" href="record">
+    @* aria-current="page": активная вкладка отличима не только цветом (дальтоники,
+       VO); null-атрибут Blazor не рендерит *@
+    <a class="tabbar-item @Active("/record")" href="record" aria-current="@(IsActive("/record") ? "page" : null)">
         <span class="icon">🏋️</span>
         <span>Запись</span>
     </a>
-    <a class="tabbar-item @Active("/history")" href="history">
+    <a class="tabbar-item @Active("/history")" href="history" aria-current="@(IsActive("/history") ? "page" : null)">
         <span class="icon">📋</span>
         <span>История</span>
     </a>
-    <a class="tabbar-item @Active("/exercises")" href="exercises">
+    <a class="tabbar-item @Active("/exercises")" href="exercises" aria-current="@(IsActive("/exercises") ? "page" : null)">
         <span class="icon">📈</span>
         <span>Упражнения</span>
     </a>
-    <a class="tabbar-item @Active("/settings")" href="settings">
+    <a class="tabbar-item @Active("/settings")" href="settings" aria-current="@(IsActive("/settings") ? "page" : null)">
         <span class="icon">⚙️</span>
         <span>Настройки</span>
     </a>
@@ -41,6 +43,8 @@
         var target = Nav.ToAbsoluteUri(_baseUri!).AbsolutePath.TrimEnd('/') + path;
         return segment.Equals(target, StringComparison.OrdinalIgnoreCase) ? "active" : string.Empty;
     }
+
+    private bool IsActive(string path) => Active(path) == "active";
 
     public void Dispose()
     {

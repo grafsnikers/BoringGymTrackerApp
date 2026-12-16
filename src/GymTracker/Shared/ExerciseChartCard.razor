@@ -72,12 +72,14 @@
             @foreach (var metric in new[] { ChartMetric.Weight, ChartMetric.Reps, ChartMetric.Volume })
             {
                 var m = metric;
-                <button class="pc-seg-btn @(_metric == m ? "active" : "")" @onclick="@(() => SetMetric(m))">
+                <button type="button" class="pc-seg-btn @(_metric == m ? "active" : "")"
+                        aria-pressed="@(_metric == m ? "true" : "false")"
+                        @onclick="@(() => SetMetric(m))">
                     @MetricLabel(m)
                 </button>
             }
         </div>
-        <select class="pc-select" value="@(_period?.ToString() ?? "all")" @onchange="OnPeriod">
+        <select class="pc-select" aria-label="Период графика" value="@(_period?.ToString() ?? "all")" @onchange="OnPeriod">
             @foreach (var (label, days) in ExerciseChart.Periods)
             {
                 <option value="@(days?.ToString() ?? "all")">@label</option>
@@ -116,9 +118,22 @@
         public double Width { get; set; }
     }
 
-    // Смена упражнения пересоздаёт компонент диффом страницы — Метрика и Период
-    // не сохраняются; здесь только пересчёт под новый Parameter
-    protected override void OnParametersSet() => Rebuild();
+    // Смена упражнения — другой Timeline (Blazor переиспользует компонент, не
+    // пересоздаёт его): Метрика и Период сбрасываются, как требует спека
+    // (spec.md, «Размещение и состояние страницы»). Валидация Кроссхейра — в Rebuild.
+    private IReadOnlyList<SetEntry>? _lastTimeline;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(Timeline, _lastTimeline))
+        {
+            _lastTimeline = Timeline;
+            _metric = ChartMetric.Weight;
+            _period = null;
+        }
+
+        Rebuild();
+    }
 
     private void SetMetric(ChartMetric metric)
     {
@@ -140,6 +155,13 @@
         if (_days.Count == 0)
         {
             return;
+        }
+
+        // Кроссхейр ссылается на индекс _days: после смены Timeline (другое упражнение
+        // или период с меньшим числом дней) индекс мог выйти за список — сбрасываем
+        if (_cross >= _days.Count)
+        {
+            _cross = -1;
         }
 
         (_lo, _hi, _) = ExerciseChart.NiceBounds(

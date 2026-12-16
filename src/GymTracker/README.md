@@ -24,7 +24,10 @@ Service Worker в приложении нет, `crypto.subtle` не исполь
 - `Pages/Record.razor` — запись тренировки: упражнения и подходы, автосохранение
   (debounce 2 с → PUT), подсказки названий из каталога и истории (тикеты 03, 06–09, 13–15)
 - `Pages/History.razor`, `Pages/Exercises.razor` — список тренировок и история по упражнению
-  (чтение через снапшот `data/snapshots/latest.json`, тикет 10)
+  (чтение через снапшот `data/snapshots/latest.json`, тикет 10); выбор тренировки — в `?date=`,
+  упражнения — в `?name=` (`Services/ExerciseLink.cs` — общий дом URI)
+- `Services/ExerciseChart.cs` + `Shared/ExerciseChartCard.razor` — график результатов упражнения
+  (Метрики Вес/Повторы/Объём, Период, Кроссхейр; спека `.scratch/exercise-chart/spec.md`)
 - `Pages/Settings.razor` — fine-grained PAT (localStorage), выбор репозитория, owner из токена,
   проверка репозитория при сохранении, переключатель тёмной/светлой темы
 - `Services/GitHubClient.cs` — весь доступ к GitHub: Contents API PUT с sha-ретраем при 409,

@@ -1,11 +1,18 @@
 @page "/exercises"
 @using Microsoft.AspNetCore.Components
+@using System.Globalization
 @inject GitHubClient Github
 @inject NavigationManager Nav
 
 <PageTitle>Упражнения</PageTitle>
 
 <h1 class="page-title">Упражнения</h1>
+
+@if (_warning is not null)
+{
+    @* битые файлы в data/ пропущены при чтении — список показан без них *@
+    <LoadFailureCard Message="@_warning" Muted="true" />
+}
 
 @if (_loading)
 {
@@ -28,18 +35,20 @@ else if (_selected is null)
         @foreach (var item in _exercises.Select((e, i) => (Exercise: e, Index: i)))
         {
             var exercise = item.Exercise;
-            var summary = exercise;
             // Stagger появления списка (тикет 04): задержка растёт до 6-й карточки
             // (min(index, 5) шагов --motion-fast, максимум 600 мс) и дальше не растёт —
             // длинная история не даёт «догоняющего» хвоста. Формула зафиксирована в тикете.
             var enterDelay = Math.Min(item.Index, 5);
-            <div class="card-dark workout-card" style="animation-delay: calc(var(--motion-fast) * @enterDelay)" @onclick="@(() => SelectExercise(summary))">
+            @* Ссылка (тот же ExerciseLink.ToUrl, что у названия в /history и /record):
+               выбор упражнения — в ?name=, клавиатура и скринридер — нативный control *@
+            <a class="card-dark workout-card" style="animation-delay: calc(var(--motion-fast) * @enterDelay)"
+               href="@ExerciseLink.ToUrl(exercise.Name)">
                 <div class="exercise-name">💪 @exercise.Name</div>
                 <div class="text-muted" style="font-size: .85rem;">
                     @RussianPluralization.Pluralize(exercise.SetCount, "подход", "подхода", "подходов") ·
-                    последний раз @exercise.LastDate.ToString("D")
+                    последний раз @DayText(exercise.LastDate)
                 </div>
-            </div>
+            </a>
         }
     }
 }
@@ -73,8 +82,8 @@ else
             @foreach (var entry in _timeline)
             {
                 <div class="set-row">
-                    <span class="text-muted" style="font-size: .85rem;">@entry.Date.ToString("D")</span>
-                    <span>@SetPrefill.WeightText(entry.Weight) кг × @entry.Reps повторов</span>
+                    <span class="text-muted" style="font-size: .85rem;">@DayText(entry.Date)</span>
+                    <span>@SetPrefill.WeightText(entry.Weight) кг × @entry.Reps @RussianPluralization.Pluralize(entry.Reps, "повтор", "повтора", "повторов")</span>
                 </div>
             }
         }
@@ -97,6 +106,7 @@ else
     private string? _selected;
     private bool _loading = true;
     private string? _error;
+    private string? _warning;
     private bool _notConfigured;
 
     protected override async Task OnInitializedAsync()
@@ -118,12 +128,14 @@ else
     {
         _loading = true;
         _error = null;
+        _warning = null;
         _notConfigured = false;
         try
         {
             // одно чтение через кэш GitHubClient (TTL 10 с): список упражнений
             // считается из тех же тренировок, что и хронология — повторных запросов нет
             _workouts = await Github.ListWorkoutsAsync();
+            _warning = Github.ListWarning; // только после успеха (как в History.razor)
             _exercises = ExerciseHistory.ListExercises(_workouts);
             ApplyRequestedExercise(); // ?name= теперь можно посчитать по загруженной истории
         }
@@ -146,7 +158,9 @@ else
         }
     }
 
-    private void SelectExercise(ExerciseSummary exercise) => SelectByName(exercise.Name);
+    /// <summary>Дата для человека: dd.MM.yyyy вне зависимости от локали браузера.</summary>
+    private static string DayText(DateTime date) =>
+        date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Открыть упражнение по имени из <c>?name=</c>. Имя сравнивается и ищется так же,

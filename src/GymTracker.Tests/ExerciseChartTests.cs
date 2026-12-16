@@ -182,6 +182,23 @@ public class ExerciseChartTests
         Assert.Equal(2000, hi);
     }
 
+    [Theory]
+    // разброс больше всех ступеней списка: ступень — крупнейшая (интервалов будет > 4),
+    // граница не бросает исключение (находка ревью 2026-12-16: steps.First без фолбэка)
+    [InlineData(ChartMetric.Reps, 5, 30, 5, 5, 30)]
+    [InlineData(ChartMetric.Volume, 1000, 11000, 2000, 0, 12000)]
+    [InlineData(ChartMetric.Weight, 40, 200, 25, 25, 200)]
+    [InlineData(ChartMetric.Weight, 0, 120, 25, 0, 125)]
+    public void NiceBounds_SpanBeyondAllSteps_LargestStepFallback(
+        ChartMetric metric, double min, double max, double expectedStep, double expectedLo, double expectedHi)
+    {
+        var (lo, hi, step) = ExerciseChart.NiceBounds(min, max, metric);
+
+        Assert.Equal(expectedStep, step);
+        Assert.Equal(expectedLo, lo);
+        Assert.Equal(expectedHi, hi);
+    }
+
     // ---- Координаты ----
 
     [Fact]

@@ -7,29 +7,31 @@
 
 <h1 class="page-title">Запись тренировки</h1>
 
-@if (_autosaver is not null && _autosaver.State != SaveState.Idle)
-{
-    <div class="save-status @StatusClass">
-        @switch (_autosaver.State)
-        {
-            case SaveState.Pending:
-                <text>⏳ Ожидает сохранения…</text>
-                break;
-            case SaveState.Saving:
-                <text>💾 Сохраняется…</text>
-                break;
-            case SaveState.Saved:
-                <text>✅ Сохранено в @_autosaver.LastSavedAt?.ToString("HH:mm")</text>
-                break;
-            case SaveState.Error:
-                <text>⛔ Не сохранено: @_autosaver.Error</text>
-                <button class="btn-retry" @onclick="RetryAsync" disabled="@_retryBusy">
-                    @(_retryBusy ? "Повторяю…" : "Повторить")
-                </button>
-                break;
-        }
-    </div>
-}
+@* Live-регион автосохранения: div в DOM с момента загрузки страницы (Idle — пустой
+   и без отступа), а появление текста — мутация существующего region'а: так роль
+   «show, rather than change» по гайду accessibility объявляется скринридеру
+   надёжно. Class visible — только отступ, пока есть что показать. *@
+<div class="save-status @StatusClass @(_autosaver.State != SaveState.Idle ? "visible" : "")"
+     role="status" aria-live="polite">
+    @switch (_autosaver.State)
+    {
+        case SaveState.Pending:
+            <text>⏳ Ожидает сохранения…</text>
+            break;
+        case SaveState.Saving:
+            <text>💾 Сохраняется…</text>
+            break;
+        case SaveState.Saved:
+            <text>✅ Сохранено в @_autosaver.LastSavedAt?.ToString("HH:mm")</text>
+            break;
+        case SaveState.Error:
+            <text>⛔ Не сохранено: @_autosaver.Error</text>
+            <button class="btn-retry" @onclick="RetryAsync" disabled="@_retryBusy">
+                @(_retryBusy ? "Повторяю…" : "Повторить")
+            </button>
+            break;
+    }
+</div>
 
 @if (_loadWarning is not null)
 {
@@ -43,7 +45,7 @@
 else
 {
     <div class="card-dark text-muted">
-        📅 @_workout.Date.ToString("D") — сегодня, дата подставляется автоматически
+        📅 @_workout.Date.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture) — сегодня, дата подставляется автоматически
     </div>
 
     @foreach (var exercise in _workout.Exercises)
@@ -66,7 +68,7 @@ else
             @foreach (var set in exercise.Sets)
             {
                 <div class="set-row">
-                    <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps повторов</span>
+                    <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps @RussianPluralization.Pluralize(set.Reps, "повтор", "повтора", "повторов")</span>
                 </div>
             }
 
@@ -82,23 +84,25 @@ else
                     <div class="input-wrap">
                         <input type="text" inputmode="decimal" class="form-control" @bind:event="oninput"
                                @bind="_inputs[exercise].Weight" data-weight="true"
-                               placeholder="@Hint(exercise).Weight" />
+                               aria-label="@($"Вес «{exercise.Name}», кг")" placeholder="@Hint(exercise).Weight" />
                         <span class="input-suffix" aria-hidden="true">кг</span>
                     </div>
                     <div class="set-step">
-                        <button type="button" class="btn-step" aria-label="Вес: минус 1 кг"
+                        @* имя упражнения в label: на экране несколько карточек — иначе
+                           кнопки ±1 уstepper'ов звучат одинаково *@
+                        <button type="button" class="btn-step" aria-label="@($"Вес «{exercise.Name}»: минус 1 кг")"
                                 @onclick="@(() => StepWeight(exercise, -1))">−</button>
-                        <button type="button" class="btn-step" aria-label="Вес: плюс 1 кг"
+                        <button type="button" class="btn-step" aria-label="@($"Вес «{exercise.Name}»: плюс 1 кг")"
                                 @onclick="@(() => StepWeight(exercise, 1))">+</button>
                     </div>
                 </div>
                 <div class="set-field">
                     <input type="text" inputmode="numeric" class="form-control" @bind:event="oninput"
-                           @bind="_inputs[exercise].Reps" placeholder="@Hint(exercise).Reps" />
+                           @bind="_inputs[exercise].Reps" aria-label="@($"Повторы «{exercise.Name}»")" placeholder="@Hint(exercise).Reps" />
                     <div class="set-step">
-                        <button type="button" class="btn-step" aria-label="Повторы: минус 1"
+                        <button type="button" class="btn-step" aria-label="@($"Повторы «{exercise.Name}»: минус 1")"
                                 @onclick="@(() => StepReps(exercise, -1))">−</button>
-                        <button type="button" class="btn-step" aria-label="Повторы: плюс 1"
+                        <button type="button" class="btn-step" aria-label="@($"Повторы «{exercise.Name}»: плюс 1")"
                                 @onclick="@(() => StepReps(exercise, 1))">+</button>
                     </div>
                 </div>
@@ -145,7 +149,7 @@ else
 
     @if (!string.IsNullOrEmpty(_inputError))
     {
-        <div class="input-error">@_inputError</div>
+        <div class="input-error" role="alert">@_inputError</div>
     }
 
     @* Пустое «скролл-пространство»: пока клавиатура выезжает, браузеру есть
@@ -243,6 +247,8 @@ else
         {
             var workouts = await Github.ListWorkoutsAsync();
             _history = workouts;
+            // битые файлы в data/ пропущены клиентом — показываем приглушённое предупреждение
+            _loadWarning ??= Github.ListWarning;
             // Тот же список — кандидаты подсказок названия упражнения (тикет 09)
             _candidates = ExerciseHistory.ListExercises(workouts);
             var today = workouts.FirstOrDefault(w => w.Date.Date == DateTime.Today);

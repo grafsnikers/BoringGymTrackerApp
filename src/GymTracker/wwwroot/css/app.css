@@ -25,6 +25,9 @@
     --text-muted: #8b98a5;
     --accent: #4f8ef7;
     --accent-contrast: #ffffff;
+    /* Фон главной кнопки: --accent (≈3.2:1 с белым текстом) не дотягивает до 4.5:1 —
+       кнопка затемнена, ссылки/акценты не тронуты (находка ревью 2026-12-16) */
+    --accent-btn: #2f6fe0;
     --danger: #e5534b;
     --ok: #3fa66a;
     --border: #2d3742;
@@ -50,6 +53,7 @@ html[data-theme="light"] {
     --text-muted: #5b6773;
     --accent: #3572dd;
     --accent-contrast: #ffffff;
+    --accent-btn: #2c5fc9;
     --danger: #c93c37;
     --ok: #2e8b57;
     --border: #d4dbe2;
@@ -78,8 +82,8 @@ a {
    не должна наследовать цвет текста карточки (в светлой теме — чёрный) */
 .btn.btn-primary {
     color: var(--accent-contrast);
-    background-color: var(--accent);
-    border-color: var(--accent);
+    background-color: var(--accent-btn);
+    border-color: var(--accent-btn);
 }
 
 .btn:focus, .btn:active:focus {
@@ -212,12 +216,17 @@ main {
 
 .save-status {
     font-size: 0.85rem;
-    margin-bottom: 0.75rem;
     color: var(--text-muted);
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 0.4rem;
+}
+
+/* Регион в DOM всегда (live-announcement, Record.razor): в Idle он пуст —
+   без контента нулевой высоты и без отступа */
+.save-status.visible {
+    margin-bottom: 0.75rem;
 }
 
 .save-status.saving {
@@ -239,6 +248,10 @@ main {
     border-radius: 8px;
     padding: 0.15rem 0.7rem;
     font-size: 0.8rem;
+    /* планка 44 px (конвенция .btn-step/.suggest-item) — раньше было ~26 px */
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
 }
 
 .exercise-name {
@@ -404,6 +417,14 @@ main {
     background-color: var(--surface-2);
 }
 
+/* Карточка списка как <a href> (выбор в URL — ?date= в /history, ?name= в /exercises):
+   клавиатура и скринридер получают нативный control; обводка и курсор — как у .exercise-link */
+a.workout-card {
+    display: block;
+    text-decoration: none;
+    color: var(--text);
+}
+
 .workout-card-date {
     font-weight: 600;
     margin-bottom: 0.2rem;
@@ -417,6 +438,10 @@ main {
     margin-bottom: 0.75rem;
     font-size: 0.95rem;
     cursor: pointer;
+    /* планка 44 px (конвенция тач-областей проекта): раньше ~23 px */
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
 }
 
 /* ---- Переключатель темы (экран Настройки) ---- */
@@ -686,7 +711,7 @@ main {
    вариант B «Герой») — перенесено из валидированного прототипа (ветка
    prototype/exercise-chart). Палитра: single-series = --accent (dataviz: одна линия —
    без легенды, тонкая марки 2px, точки r=4 с surface-кольцом, baseline приглушён,
-   подписи — текстовые токены). Контролы — тач-области ≥ 38 px. Анимаций у графика
+   подписи — текстовые токены). Контролы — тач-области 44 px (планка проекта). Анимаций у графика
    нет (решение спеки) — prefers-reduced-motion не касается. ---- */
 
 /* Сегмент-контрол Метрик: три кнопки в «ложбине», активная — surface + accent */
@@ -701,7 +726,7 @@ main {
 
 .pc-seg-btn {
     flex: 1;
-    min-height: 38px;
+    min-height: 44px; /* планка тач-областей проекта (спека допускала ≥ 38) */
     border: none;
     border-radius: 8px;
     background: transparent;
@@ -800,13 +825,13 @@ main {
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 8px;
-    min-height: 38px;
+    min-height: 44px; /* планка тач-областей проекта (спека допускала ≥ 38) */
     padding: 0 8px;
     font-size: .85rem;
 }
 
 /* ---- Моушен: prefers-reduced-motion ----
-   Гасим всю анимацию и трэнзиции. Приём «звёздочка + 0.01ms !important» — рабочая
+   Гасим всю анимацию и транзиции. Приём «звёздочка + 0.01ms !important» — рабочая
    community-конвенция (принята тикетом 02). Ограничение: scrollIntoView({behavior:'smooth'})
    из focusin-хелпера (index.html) CSS-блоком НЕ гасится — явный behavior приоритетнее
    scroll-behavior; matchMedia-check в JS добавлен тикетом 03 (research-motion-api.md §3). */

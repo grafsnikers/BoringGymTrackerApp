@@ -48,6 +48,13 @@ public sealed class GitHubClient
     private IReadOnlyList<Workout>? _cache;
     private DateTimeOffset _cacheExpiresUtc;
 
+    /// <summary>
+    /// Предупреждение последнего <see cref="ListWorkoutsAsync"/>: в data/ есть
+    /// файлы, которые не удалось прочитать (битый/пустой JSON) — они исключены
+    /// из результата, остальные показаны. null — пропусков не было.
+    /// </summary>
+    public string? ListWarning { get; private set; }
+
     /// <summary>0/1: не более одной активной фоновой пересборки снапшота (Interlocked).</summary>
     private int _rebuildRunning;
 
@@ -177,7 +184,7 @@ public sealed class GitHubClient
     /// снапшот истории (data/snapshots/latest.json, паттерн snapshot + log):
     /// листинг каталога отдаёт blob-sha каждого файла; сверка с манифестом
     /// снапшота позволяет не перечитывать неизменившиеся файлы поодиночному
-    /// GET'у — расходящиеся sha и новые файлы дочитываются individually.
+    /// GET'у — расходящиеся sha и новые файлы дочитываются отдельными GET'ами.
     /// Снапшота нет (404/битый) — прежнее поведение: GET на каждый файл.
     /// Результат кэшируется в памяти на короткое время (CacheTtl).
     /// </summary>
@@ -188,6 +195,8 @@ public sealed class GitHubClient
             return _cache;
         }
 
+        // старое предупреждение не висит после нового чтения (и не показывается рядом с новой ошибкой)
+        ListWarning = null;
         var config = await LoadConfigAsync();
         var entries = await ListDirectoryAsync(config, DataDirectory);
 
@@ -207,6 +216,7 @@ public sealed class GitHubClient
             // каталог data/ пуст или отсутствует: снапшот не читаем и не пересобираем
             _cache = new List<Workout>();
             _cacheExpiresUtc = DateTimeOffset.UtcNow.Add(CacheTtl);
+            ListWarning = null;
             return _cache;
         }
 
@@ -215,14 +225,32 @@ public sealed class GitHubClient
 
         var shaByPath = files.ToDictionary(f => f.Path, f => f.Sha);
         var collected = new List<WorkoutSnapshotStore.SnapshotEntry>(reconciled.Known);
+        var skipped = new List<string>();
         foreach (var path in reconciled.PathsToFetch)
         {
-            var workout = await GetFileContentAsync(config, path);
-            if (workout is not null)
+            try
             {
-                collected.Add(new WorkoutSnapshotStore.SnapshotEntry(path, shaByPath[path], workout));
+                var workout = await GetFileContentAsync(config, path);
+                if (workout is not null)
+                {
+                    collected.Add(new WorkoutSnapshotStore.SnapshotEntry(path, shaByPath[path], workout));
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException
+                or GithubApiException { StatusCode: 200 })
+            {
+                // Пропускается ТОЛЬКО «битый файл»: невалидный JSON, невалидный base64
+                // или пустое содержимое (GithubApiException со статусом 200 из
+                // GetFileContentAsync). 404/401/403/5xx — не «битый файл», проходят
+                // наверх как до батча (находка верификации 2026-12-16).
+                skipped.Add(path);
             }
         }
+
+        ListWarning = skipped.Count > 0
+            ? $"Не удалось прочитать {RussianPluralization.Pluralize(skipped.Count, "файл", "файла", "файлов")} " +
+              $"в data/ — они исключены из результата."
+            : null;
 
         var workouts = collected.Select(e => e.Workout).ToList();
         workouts.Sort((a, b) => b.Date.CompareTo(a.Date));
@@ -397,8 +425,9 @@ public sealed class GitHubClient
         for (var attempt = 0; ; attempt++)
         {
             var sha = await TryGetShaAsync(config, path);
-            using var response = await SendAsync(
-                CreatePutRequest(config, path, message, contentBase64, sha));
+            // using var в цикле диспоузит на каждой итерации (находка ревью 2026-12-16)
+            using var request = CreatePutRequest(config, path, message, contentBase64, sha);
+            using var response = await SendAsync(request);
 
             if (response.StatusCode == HttpStatusCode.Conflict && attempt < MaxConflictRetries)
             {

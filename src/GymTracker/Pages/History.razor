@@ -1,9 +1,18 @@
 @page "/history"
+@using Microsoft.AspNetCore.Components
+@using System.Globalization
 @inject GitHubClient Github
+@inject NavigationManager Nav
 
 <PageTitle>История</PageTitle>
 
 <h1 class="page-title">История</h1>
+
+@if (_warning is not null)
+{
+    @* битые файлы в data/ пропущены при чтении — список показан без них *@
+    <LoadFailureCard Message="@_warning" Muted="true" />
+}
 
 @if (_loading)
 {
@@ -32,13 +41,16 @@ else if (_selected is null)
             // (min(index, 5) шагов --motion-fast, максимум 600 мс) и дальше не растёт —
             // длинная история не даёт «догоняющего» хвоста. Формула зафиксирована в тикете.
             var enterDelay = Math.Min(item.Index, 5);
-            <div class="card-dark workout-card" style="animation-delay: calc(var(--motion-fast) * @enterDelay)" @onclick="@(() => _selected = workout)">
-                <div class="workout-card-date">📅 @workout.Date.ToString("D")</div>
+            @* Ссылка, а не @onclick-див: выбор тренировки живёт в ?date= (по образцу
+               Exercises ?name=), клавиатура и скринридер получают нативный control *@
+            <a class="card-dark workout-card" style="animation-delay: calc(var(--motion-fast) * @enterDelay)"
+               href="@WorkoutUrl(workout.Date)">
+                <div class="workout-card-date">📅 @DayText(workout.Date)</div>
                 <div class="text-muted" style="font-size: .85rem;">
                     @RussianPluralization.Pluralize(exerciseCount, "упражнение", "упражнения", "упражнений") ·
                     @RussianPluralization.Pluralize(setCount, "подход", "подхода", "подходов")
                 </div>
-            </div>
+            </a>
         }
     }
 }
@@ -48,10 +60,10 @@ else
     // переход «список → тренировка» объясняет, где ты теперь. Mount-only: ветка
     // вставляется диффом при смене _selected.
     <div class="detail-enter">
-        <button class="btn-back" @onclick="@(() => _selected = null)">← К списку</button>
+        <button class="btn-back" @onclick="BackToList">← К списку</button>
 
         <div class="card-dark">
-            <div class="workout-card-date">📅 @_selected.Date.ToString("D")</div>
+            <div class="workout-card-date">📅 @DayText(_selected.Date)</div>
         </div>
 
         @if (_selected.Exercises.Count == 0)
@@ -77,7 +89,7 @@ else
                 @foreach (var set in exercise.Sets)
                 {
                     <div class="set-row">
-                        <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps повторов</span>
+                        <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps @RussianPluralization.Pluralize(set.Reps, "повтор", "повтора", "повторов")</span>
                     </div>
                 }
             </div>
@@ -86,10 +98,20 @@ else
 }
 
 @code {
+    /// <summary>
+    /// Дата тренировки из query-параметра <c>?date=yyyy-MM-dd</c> (карточки списка —
+    /// ссылки, по образцу <c>?name=</c> в Exercises): системный «Назад» возвращает
+    /// список, тап по вкладке не оставляет деталь открытой поверх другой страницы.
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? RequestedDate { get; set; }
+
     private IReadOnlyList<Workout> _workouts = [];
     private Workout? _selected;
     private bool _loading = true;
     private string? _error;
+    private string? _warning;
     private bool _notConfigured;
 
     protected override async Task OnInitializedAsync()
@@ -99,14 +121,62 @@ else
         await LoadAsync();
     }
 
+    /// <summary>Переход внутри маршрута (ссылка на другую дату) — выбор подстраивается.</summary>
+    protected override void OnParametersSet() => ApplyRequestedWorkout();
+
+    /// <summary>
+    /// Открытую дату показать: <c>?date=</c> без совпадения в истории — просто список.
+    /// Известное ограничение (верификация 2026-12-16): адрес ключуется датой, и два
+    /// файла на одну дату (возможны лишь при гонке двух устройств — slug из имени
+    /// первого упражнения) дадут одинаковые href; открывается первая в списке.
+    /// </summary>
+    private void ApplyRequestedWorkout()
+    {
+        if (!DateTime.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var date))
+        {
+            _selected = null;
+            return;
+        }
+
+        _selected = _workouts.FirstOrDefault(w => w.Date.Date == date);
+    }
+
+    /// <summary>
+    /// «К списку»: тренировка открыта по <c>?date=</c> — уходим на адрес без параметра
+    /// (тот же приём и обоснование same-URI, что у BackToList в Exercises.razor);
+    /// выбор без адреса сбрасывается состоянием.
+    /// </summary>
+    private void BackToList()
+    {
+        if (string.IsNullOrWhiteSpace(RequestedDate))
+        {
+            _selected = null;
+            return;
+        }
+
+        Nav.NavigateTo("history");
+    }
+
+    /// <summary>href карточки списка: относительный, дата в инвариантном yyyy-MM-dd.</summary>
+    private static string WorkoutUrl(DateTime date) =>
+        $"history?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
+    /// <summary>Дата для человека: dd.MM.yyyy вне зависимости от локали браузера.</summary>
+    private static string DayText(DateTime date) =>
+        date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+
     private async Task LoadAsync()
     {
         _loading = true;
         _error = null;
+        _warning = null;
         _notConfigured = false;
         try
         {
             _workouts = await Github.ListWorkoutsAsync(); // уже от новых к старым
+            _warning = Github.ListWarning; // только после успеха: рядом с красной карточкой ошибки предупреждения быть не должно
+            ApplyRequestedWorkout(); // ?date= можно разрешить по загруженной истории
         }
         catch (GithubNotConfiguredException ex)
         {

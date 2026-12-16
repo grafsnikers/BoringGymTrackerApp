@@ -187,6 +187,92 @@ public class GitHubClientSnapshotTests
     }
 
     [Fact]
+    public async Task ListWorkouts_CorruptFile_SkippedWithWarning_OthersReturned()
+    {
+        // битый JSON в data/ не роняет чтение целиком (находка ревью 2026-12-16):
+        // путь пропускается с предупреждением, остальные тренировки читаются
+        var w2 = Sample(2);
+        var broken = Convert.ToBase64String(Encoding.UTF8.GetBytes("{не json"));
+
+        var (client, _, _) = CreateClient(req =>
+        {
+            var uri = req.RequestUri!.ToString();
+            if (uri == DirectoryUrl)
+            {
+                return JsonOk(DirectoryListing(
+                    ("2026-12-01-a.json", "s1"),
+                    ("2026-12-02-b.json", "s2")));
+            }
+
+            if (uri == SnapshotUrl)
+            {
+                return NotFound(); // fallback: пофайловые GET
+            }
+
+            return uri.Contains("2026-12-01-a.json") // ?ref=main в хвосте — EndsWith не подошёл бы
+                ? JsonOk($$"""{"name":"a.json","path":"data/a.json","sha":"s1","content":"{{broken}}"}""")
+                : FileContent(w2);
+        });
+
+        var workouts = await client.ListWorkoutsAsync();
+
+        Assert.Single(workouts);
+        Assert.Equal(w2.Date, workouts[0].Date);
+        Assert.NotNull(client.ListWarning);
+        Assert.Contains("data/", client.ListWarning);
+    }
+
+    [Fact]
+    public async Task ListWorkouts_ServerErrorFile_ThrowsNotSkipped()
+    {
+        // суженный catch (верификация 2026-12-16): 5xx — не «битый файл»,
+        // ошибка проходит наверх, как до батча (прежние страницы показывали красную карточку)
+        var (client, _, _) = CreateClient(req =>
+        {
+            var uri = req.RequestUri!.ToString();
+            if (uri == DirectoryUrl)
+            {
+                return JsonOk(DirectoryListing(("2026-12-01-a.json", "s1")));
+            }
+
+            if (uri == SnapshotUrl)
+            {
+                return NotFound();
+            }
+
+            return FakeHttpHandler.Json(HttpStatusCode.ServiceUnavailable, """{"message":"boom"}""");
+        });
+
+        await Assert.ThrowsAnyAsync<GithubApiException>(() => client.ListWorkoutsAsync());
+        Assert.Null(client.ListWarning);
+    }
+
+    [Fact]
+    public async Task ListWorkouts_AllFilesReadable_NoWarning()
+    {
+        var (client, _, _) = CreateClient(req =>
+        {
+            var uri = req.RequestUri!.ToString();
+            if (uri == DirectoryUrl)
+            {
+                return JsonOk(DirectoryListing(("2026-12-01-a.json", "s1")));
+            }
+
+            if (uri == SnapshotUrl)
+            {
+                return NotFound();
+            }
+
+            return FileContent(Sample(1));
+        });
+
+        var workouts = await client.ListWorkoutsAsync();
+
+        Assert.Single(workouts);
+        Assert.Null(client.ListWarning);
+    }
+
+    [Fact]
     public async Task ListWorkouts_Snapshot404_FallsBackToPerFileGets()
     {
         var w1 = Sample(1);

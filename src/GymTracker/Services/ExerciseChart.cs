@@ -81,6 +81,8 @@ public static class ExerciseChart
     /// «Круглые» границы оси Y вблизи данных (не от нуля): ступень — первая из списка
     /// Метрики, дающая ≤ 4 интервалов; границы округлены наружу (вниз/вверх по ступени).
     /// Плоские данные (мин = макс) — окно ±1 ступень, тоже по круглым границам.
+    /// Разброс больше всех ступеней списка (подтягивания 5→30, объём 1000→11000) —
+    /// берётся самая крупная ступень списка (интервалов будет больше 4).
     /// </summary>
     public static (double lo, double hi, double step) NiceBounds(double min, double max, ChartMetric metric)
     {
@@ -91,7 +93,15 @@ public static class ExerciseChart
             return (Math.Floor((min - s) / s) * s, Math.Ceiling((max + s) / s) * s, s);
         }
 
-        var step = steps.First(x => (max - min) / x <= 4);
+        // FirstOrDefault на double даёт 0, если ни одна ступень не подошла — проверяем именно это,
+        // а не «не null»: раньше здесь был First() без фолбэка, и разброс за пределами списка
+        // ронял /exercises в blazor-error-ui (находка ревью 2026-12-16).
+        var step = steps.FirstOrDefault(x => (max - min) / x <= 4);
+        if (step <= 0)
+        {
+            step = steps[^1];
+        }
+
         return (Math.Floor(min / step) * step, Math.Ceiling(max / step) * step, step);
     }
 

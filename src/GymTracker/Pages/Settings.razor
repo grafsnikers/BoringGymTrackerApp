@@ -34,8 +34,8 @@
 
 <div class="card-dark">
     <div class="mb-3">
-        <label class="form-label">GitHub-токен (fine-grained PAT)</label>
-        <input type="password" class="form-control" @bind="_token"
+        <label class="form-label" for="set-token">GitHub-токен (fine-grained PAT)</label>
+        <input id="set-token" type="password" class="form-control" @bind="_token"
                placeholder="@(_tokenSaved ? "токен уже сохранён" : "github_pat_...")"
                autocomplete="off" />
         @if (!string.IsNullOrEmpty(_tokenMasked))
@@ -49,15 +49,15 @@
     </div>
 
     <div class="mb-3">
-        <label class="form-label">Владелец репозитория (owner)</label>
+        <label class="form-label" for="set-owner">Владелец репозитория (owner)</label>
         @* решение владельца 2026-12-14: owner не редактируется вручную —
            значение подставляется из токена (логика SettingsSaver) *@
-        <input class="form-control" @bind="_owner" disabled readonly
+        <input id="set-owner" class="form-control" @bind="_owner" disabled readonly
                placeholder="определяется из токена автоматически" />
     </div>
 
     <div class="mb-3">
-        <label class="form-label">Репозиторий</label>
+        <label class="form-label" for="set-repo">Репозиторий</label>
         <div class="form-text text-muted">В списке — только приватные репозитории, доступные токену.</div>
 
         @if (_repoLoading)
@@ -67,7 +67,7 @@
 
         @if (_repoMode == RepoPicker.RepoMode.List && _repos.Count > 0)
         {
-            <select class="form-control" @bind="_repo" disabled="@_repoLoading">
+            <select id="set-repo" class="form-control" @bind="_repo" disabled="@_repoLoading">
                 @foreach (var repo in _repos)
                 {
                     <option value="@repo">@repo</option>
@@ -80,7 +80,7 @@
         }
         else
         {
-            <input class="form-control" @bind="_repo" placeholder="имя приватного репо" />
+            <input id="set-repo" class="form-control" @bind="_repo" placeholder="имя приватного репо" />
             <button type="button" class="btn btn-link px-0" disabled="@_repoLoading"
                     @onclick="() => LoadReposAsync()">
                 загрузить список репозиториев
@@ -94,8 +94,8 @@
     </div>
 
     <div class="mb-3">
-        <label class="form-label">Ветка</label>
-        <input class="form-control" @bind="_branch" placeholder="@Services.GitHubSettingsStore.DefaultBranch" />
+        <label class="form-label" for="set-branch">Ветка</label>
+        <input id="set-branch" class="form-control" @bind="_branch" placeholder="@Services.GitHubSettingsStore.DefaultBranch" />
     </div>
 
     <button class="btn btn-primary btn-lg-block" disabled="@_busy" @onclick="SaveAndValidateAsync">
