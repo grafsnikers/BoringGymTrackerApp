@@ -113,8 +113,10 @@
                 if (!document.startViewTransition) return;
                 if (vtReduceMotion.matches) return;
                 // Гонка быстрых тапов: активный переход скипается. Имя метода —
-                // feature-detect: в свежем Chromium это skipTransition(), в более
-                // старых сборках — skip() (эволюция API; харнесс .scratch/page-vt/).
+                // feature-detect: в актуальном Chromium метод только один —
+                // skipTransition() (проверено на 159: skip() отсутствует); ветка
+                // skip() — защитный фолбэк на более старые сборки, здесь она
+                // недостижима (харнесс .scratch/page-vt/).
                 var avt = document.activeViewTransition;
                 if (avt) {
                     if (typeof avt.skipTransition === 'function') avt.skipTransition();

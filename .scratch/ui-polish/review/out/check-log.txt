@@ -1,0 +1,14 @@
+S1 /record save-status: "⏳ Ожидает сохранения…"
+S1 tab История: ok
+S1 tab Упражнения: ok
+S1 tab Настройки: ok
+S1 theme after click: light/light
+S1 tab Запись (возврат): ok
+S2 360×800: autofocus=true mid-visible=true after-visible=true spacer=320 tap-focused=true tap-visible=true
+S2 390×844: autofocus=true mid-visible=true after-visible=true spacer=337.59375 tap-focused=true tap-visible=true
+S3 animations under reduce: [{"name":"record-fade-down","dur":0.01},{"name":"record-flash","dur":0.01}]
+S3 view-transition pseudo present (expect false): false
+S4 typing 8 chars: 1198 ms, suggestions visible: 1
+S4 add-set latencies (ms): [296,447,48,51,50,51,49,50,401,49] max: 447
+S4 animations after autosave re-render (expect [] / finished): []
+console/HTTP errors total: 0
