@@ -1,6 +1,7 @@
 # Map: График результатов упражнения
 
 Labels: wayfinder:map
+Status: closed (2026-12-16) — все 2 тикета resolved, фронтир пуст; дестинация (спека реализации) берётся отдельной сессией по тикетам 01–02.
 
 ## Destination
 
@@ -33,6 +34,10 @@ Labels: wayfinder:map
 ## Not yet specified
 
 (пусто — всё специфицировано)
+
+## Открытые тикеты
+
+(нет — все тикеты 01–02 resolved; фронтир пуст; следующий шаг — спека по [тикету 01](issues/01-chart-metrics-aggregation.md) и виду из [тикета 02](issues/02-chart-visual-prototype.md))
 
 ## Out of scope
 
