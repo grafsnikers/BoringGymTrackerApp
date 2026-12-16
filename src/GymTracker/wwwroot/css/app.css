@@ -654,6 +654,129 @@ main {
     animation-timing-function: var(--ease-out);
 }
 
+/* ---- Карточка графика упражнения (/exercises, спека «График результатов упражнения»,
+   вариант B «Герой») — перенесено из валидированного прототипа (ветка
+   prototype/exercise-chart). Палитра: single-series = --accent (dataviz: одна линия —
+   без легенды, тонкая марки 2px, точки r=4 с surface-кольцом, baseline приглушён,
+   подписи — текстовые токены). Контролы — тач-области ≥ 38 px. Анимаций у графика
+   нет (решение спеки) — prefers-reduced-motion не касается. ---- */
+
+/* Сегмент-контрол Метрик: три кнопки в «ложбине», активная — surface + accent */
+.pc-seg {
+    display: flex;
+    gap: 4px;
+    background-color: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+}
+
+.pc-seg-btn {
+    flex: 1;
+    min-height: 38px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: .9rem;
+}
+
+.pc-seg-btn.active {
+    background-color: var(--surface);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+/* Область SVG: touch-action: none — скольжение Кроссхейра не скроллит страницу
+   (решение тикета 01 карты); user-select — перетаскивание не выделяет подписи */
+.pc-plot {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.pc-plot svg {
+    display: block;
+}
+
+.pc-line {
+    stroke: var(--accent);
+    stroke-width: 2;
+    fill: none;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.pc-dot {
+    fill: var(--accent);
+    stroke: var(--surface);
+    stroke-width: 2;
+}
+
+/* Baseline внизу области */
+.pc-grid {
+    stroke: var(--border);
+    stroke-width: 1;
+    opacity: .6;
+}
+
+.pc-axis {
+    fill: var(--text-muted);
+    font-size: 10px;
+}
+
+/* Кроссхейр: пунктирная вертикаль на ближайший день */
+.pc-cross {
+    stroke: var(--text-muted);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+/* Заглушка «Нет данных за период» */
+.pc-empty {
+    text-align: center;
+    padding: 2.5rem 0;
+    font-size: .9rem;
+}
+
+/* Герой: крупное значение Метрики + строка «дата · вес · повторы · объём» */
+.pc-hero {
+    margin-bottom: 6px;
+}
+
+.pc-hero-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.pc-hero-sub {
+    font-size: .8rem;
+    margin-top: 2px;
+}
+
+.pc-controls-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.pc-controls-row .pc-seg {
+    flex: 1;
+    min-width: 0;
+}
+
+.pc-select {
+    background-color: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    min-height: 38px;
+    padding: 0 8px;
+    font-size: .85rem;
+}
+
 /* ---- Моушен: prefers-reduced-motion ----
    Гасим всю анимацию и трэнзиции. Приём «звёздочка + 0.01ms !important» — рабочая
    community-конвенция (принята тикетом 02). Ограничение: scrollIntoView({behavior:'smooth'})

@@ -54,6 +54,14 @@ else
             <div class="exercise-name">💪 @_selected</div>
         </div>
 
+        @* График — между названием и хронологией (спека «График результатов упражнения»).
+           У упражнения без подходов не рендерится: «нет данных» в хронологии и на
+           графике рядом не нужны (решение спеки). Данные — та же _timeline, GitHub не дёргается. *@
+        @if (_timeline.Count > 0)
+        {
+            <ExerciseChartCard Timeline="_timeline" />
+        }
+
         @if (_timeline.Count == 0)
         {
             <div class="card-dark text-muted">Подходов по этому упражнению не записано.</div>

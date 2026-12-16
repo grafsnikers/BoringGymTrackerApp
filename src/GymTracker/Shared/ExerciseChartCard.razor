@@ -1,0 +1,235 @@
+@* Карточка графика результатов упражнения (/exercises, спека «График результатов
+   упражнения», вариант B «Герой»): крупное значение Метрики последнего дня (при
+   Кроссхейре — дня под пальцем) + строка «дата · вес · повторы · объём», ломаная
+   с area-градиентом, минимум осей, контролы Метрик/Периода под графиком.
+   Ручной SVG из Razor, без JS-библиотек; данные — из уже загруженной хронологии
+   (Parameter Timeline), GitHub-клиент не вызывается. Математика — ExerciseChart.
+   Анимаций у графика нет (решение спеки). *@
+@using static GymTracker.Services.ExerciseChart
+@inject IJSRuntime JS
+
+<div class="card-dark">
+    @* герой — только когда дни есть: _days[^1] на пустом списке — исключение *@
+    @if (_days.Count > 0)
+    {
+        <div class="pc-hero">
+            <div class="pc-hero-value">@HeroBig()</div>
+            <div class="pc-hero-sub text-muted">@HeroSub()</div>
+        </div>
+    }
+
+    @if (_days.Count == 0)
+    {
+        <div class="pc-empty text-muted">Нет данных за период</div>
+    }
+    else
+    {
+        @* touch-action: none в CSS (.pc-plot): скольжение по графику не скроллит страницу *@
+        <div class="pc-plot" @ref="_plot"
+             @onpointerdown="OnPointer" @onpointermove="OnPointer"
+             @onpointerup="ClearCross" @onpointercancel="ClearCross" @onpointerleave="ClearCross">
+            <svg viewBox="0 0 @W @H" width="100%" role="img" aria-label="График: @MetricLabel(_metric)">
+                <defs>
+                    @* id градиента уникален на инстанс — дублирующегося id на странице нет *@
+                    <linearGradient id="@_gradId" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" style="stop-color: var(--accent); stop-opacity: .28" />
+                        <stop offset="1" style="stop-color: var(--accent); stop-opacity: 0" />
+                    </linearGradient>
+                </defs>
+                @SvgText("pc-axis", AttrNum(PadL), AttrNum(PadT + 3), "start", ExerciseChart.AxisValue(_hi, _metric))
+                @SvgText("pc-axis", AttrNum(PadL), AttrNum(H - PadB - 2), "start", ExerciseChart.AxisValue(_lo, _metric))
+                @if (_days.Count > 1)
+                {
+                    @SvgText("pc-axis", AttrNum(_x[0]), AttrNum(H - 6), "start", ExerciseChart.DayText(_days[0].Date))
+                    @SvgText("pc-axis", AttrNum(_x[^1]), AttrNum(H - 6), "end", ExerciseChart.DayText(_days[^1].Date))
+                }
+                else
+                {
+                    @* один день: обе подписи легли бы в центр и слились — одна по центру *@
+                    @SvgText("pc-axis", AttrNum(_x[0]), AttrNum(H - 6), "middle", ExerciseChart.DayText(_days[0].Date))
+                }
+                @if (_days.Count > 1)
+                {
+                    <path class="pc-area" d="@AreaPath()" fill="@($"url(#{_gradId})")" />
+                    <polyline class="pc-line" points="@PointsString()" />
+                }
+                <line class="pc-grid" x1="@AttrNum(PadL)" x2="@AttrNum(W - PadR)" y1="@AttrNum(H - PadB)" y2="@AttrNum(H - PadB)" />
+                @for (var i = 0; i < _days.Count; i++)
+                {
+                    <circle class="pc-dot" cx="@AttrNum(_x[i])" cy="@AttrNum(_y[i])" r="4" />
+                }
+                @if (_cross >= 0)
+                {
+                    <line class="pc-cross" x1="@AttrNum(_x[_cross])" x2="@AttrNum(_x[_cross])" y1="@AttrNum(PadT)" y2="@AttrNum(H - PadB)" />
+                    <circle class="pc-dot" cx="@AttrNum(_x[_cross])" cy="@AttrNum(_y[_cross])" r="5" />
+                }
+            </svg>
+        </div>
+    }
+
+    <div class="pc-controls-row">
+        <div class="pc-seg">
+            @foreach (var metric in new[] { ChartMetric.Weight, ChartMetric.Reps, ChartMetric.Volume })
+            {
+                var m = metric;
+                <button class="pc-seg-btn @(_metric == m ? "active" : "")" @onclick="@(() => SetMetric(m))">
+                    @MetricLabel(m)
+                </button>
+            }
+        </div>
+        <select class="pc-select" value="@(_period?.ToString() ?? "all")" @onchange="OnPeriod">
+            @foreach (var (label, days) in ExerciseChart.Periods)
+            {
+                <option value="@(days?.ToString() ?? "all")">@label</option>
+            }
+        </select>
+    </div>
+</div>
+
+@code {
+    // Геометрия viewBox (вариант B прототипа): отступы под подписи осей
+    private const int W = 328;
+    private const int H = 190;
+    private const double PadL = 34;
+    private const double PadR = 10;
+    private const double PadT = 12;
+    private const double PadB = 22;
+
+    /// <summary>Хронология подходов упражнения (ExerciseHistory.Timeline) — источник данных графика.</summary>
+    [Parameter] public IReadOnlyList<SetEntry> Timeline { get; set; } = [];
+
+    private ChartMetric _metric = ChartMetric.Weight;
+    private int? _period; // null — «Всё» (дефолт спеки); выбор между сессиями не сохраняется
+    private IReadOnlyList<ChartDay> _days = [];
+    private double _lo;
+    private double _hi;
+    private double[] _x = [];
+    private double[] _y = [];
+    private int _cross = -1; // индекс дня под пальцем; −1 — Кроссхейра нет, герой — последний день
+    private ElementReference _plot;
+    private readonly string _gradId = "pc-grad-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>Геометрия области графика в CSS px (JS-хелпер elementRect).</summary>
+    private sealed class PlotRect
+    {
+        public double Left { get; set; }
+        public double Width { get; set; }
+    }
+
+    // Смена упражнения пересоздаёт компонент диффом страницы — Метрика и Период
+    // не сохраняются; здесь только пересчёт под новый Parameter
+    protected override void OnParametersSet() => Rebuild();
+
+    private void SetMetric(ChartMetric metric)
+    {
+        _metric = metric;
+        _cross = -1; // при смене Метрики Кроссхейр сбрасывается
+        Rebuild();
+    }
+
+    private void OnPeriod(ChangeEventArgs e)
+    {
+        _period = e.Value?.ToString() is "all" or null ? null : int.Parse(e.Value!.ToString()!);
+        _cross = -1; // при смене Периода Кроссхейр сбрасывается
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        _days = ExerciseChart.Days(Timeline, _period);
+        if (_days.Count == 0)
+        {
+            return;
+        }
+
+        (_lo, _hi, _) = ExerciseChart.NiceBounds(
+            _days.Min(d => ExerciseChart.MetricNumber(d, _metric)),
+            _days.Max(d => ExerciseChart.MetricNumber(d, _metric)),
+            _metric);
+
+        var first = _days[0].Date;
+        var last = _days[^1].Date;
+        _x = _days.Select(d => ExerciseChart.X(d.Date, first, last, PadL, W - PadR)).ToArray();
+        _y = _days.Select(d => ExerciseChart.Y(ExerciseChart.MetricNumber(d, _metric), _lo, _hi, PadT, H - PadB)).ToArray();
+    }
+
+    private static string MetricLabel(ChartMetric metric) => metric switch
+    {
+        ChartMetric.Weight => "Вес",
+        ChartMetric.Reps => "Повторы",
+        _ => "Объём",
+    };
+
+    private ChartDay HeroDay() => _cross >= 0 ? _days[_cross] : _days[^1];
+
+    private string HeroBig() => ExerciseChart.MetricValue(HeroDay(), _metric);
+
+    private string HeroSub()
+    {
+        var d = HeroDay();
+        return $"{ExerciseChart.DayText(d.Date)} · {ExerciseChart.MetricValue(d, ChartMetric.Weight)} · " +
+               $"{ExerciseChart.MetricValue(d, ChartMetric.Reps)} · {ExerciseChart.MetricValue(d, ChartMetric.Volume)}";
+    }
+
+    private async Task OnPointer(PointerEventArgs e)
+    {
+        PlotRect rect;
+        try
+        {
+            // геометрия контейнера в CSS px — clientX касания переводим в координаты viewBox;
+            // не offsetX: целью события внутри SVG бывает child-элемент, и его padding edge ненадёжен
+            rect = await JS.InvokeAsync<PlotRect>("gymtracker.elementRect", _plot);
+        }
+        catch (JSException)
+        {
+            return; // без JS Кроссхейр просто не оживёт — график остаётся читаемым
+        }
+
+        if (rect.Width <= 0)
+        {
+            return;
+        }
+
+        var frac = Math.Clamp((e.ClientX - rect.Left) / rect.Width, 0, 1) * W;
+        var best = 0;
+        var bestDist = double.MaxValue;
+        for (var i = 0; i < _x.Length; i++)
+        {
+            var dist = Math.Abs(_x[i] - frac);
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                best = i;
+            }
+        }
+
+        _cross = best;
+    }
+
+    private void ClearCross() => _cross = -1;
+
+    private string PointsString() => string.Join(' ', _x.Zip(_y, (x, y) => $"{AttrNum(x)},{AttrNum(y)}"));
+
+    /// <summary>Area-путь под линией: ломаная, спуск к baseline и замытие обратно.</summary>
+    private string AreaPath()
+    {
+        var baseline = H - PadB;
+        return $"M {PointsString()} L {AttrNum(_x[^1])},{AttrNum(baseline)} L {AttrNum(_x[0])},{AttrNum(baseline)} Z";
+    }
+
+    /// <summary>
+    /// SVG &lt;text&gt; через RenderTreeBuilder: Razor резервирует тег &lt;text&gt;
+    /// под свой literal-элемент (RZ1023 — «cannot contain attributes»).
+    /// </summary>
+    private static RenderFragment SvgText(string cssClass, string x, string y, string anchor, string content) =>
+        b =>
+        {
+            b.OpenElement(0, "text");
+            b.AddAttribute(1, "class", cssClass);
+            b.AddAttribute(2, "x", x);
+            b.AddAttribute(3, "y", y);
+            b.AddAttribute(4, "text-anchor", anchor);
+            b.AddContent(5, content);
+            b.CloseElement();
+        };
+}

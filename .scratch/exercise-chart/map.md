@@ -37,7 +37,11 @@ Status: closed (2026-12-16) — все 2 тикета resolved, фронтир �
 
 ## Открытые тикеты
 
-- [Реализация спеки «График результатов упражнения»](issues/03-chart-impl.md) (task, ready-for-agent, 2026-12-16): единственный тикет исполнения — график упражнения на /exercises по [спеке](spec.md), tracer-bullet целиком; фронтир = он один (01–02 — decisions, закрыты).
+(пусто — фронтир исчерпан)
+
+## Закрытые тикеты
+
+- [Реализация спеки «График результатов упражнения»](issues/03-chart-impl.md) (task, resolved 2026-12-16): график упражнения на /exercises по [спеке](spec.md) реализован (ExerciseChart + ExerciseChartCard), unit-тесты 301, UI-проверка харнессом verify-chart.mjs; чек-лист отмечен.
 
 ## Out of scope
 

@@ -96,6 +96,13 @@
                     el.blur();
                 }
             };
+            // Геометрия контейнера в CSS px — для карточки графика упражнения (/exercises,
+            // ExerciseChartCard): clientX касания Кроссхейра переводится в координаты
+            // viewBox при масштабировании SVG (width: 100%).
+            window.gymtracker.elementRect = function (el) {
+                var r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                return r ? { left: r.left, width: r.width } : { left: 0, width: 0 };
+            };
             // Межстраничные переходы (тикет 06, research-motion-api.md §1): View Transitions
             // API, дефолтный кросс-фейд — только opacity (правило токенов 02; длительность
             // задаёт CSS в app.css). Слушатели в capture-фазе и НЕ делают preventDefault:
