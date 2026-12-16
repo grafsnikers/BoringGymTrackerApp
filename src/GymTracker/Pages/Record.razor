@@ -50,7 +50,14 @@ else
     {
         @* record-card — mount-only fade-in карточки (тикет 03 моушена, app.css) *@
         <div class="card-dark record-card">
-            <div class="exercise-name">💪 @exercise.Name</div>
+            @* Тап по названию — на страницу упражнения во вкладке «Упражнения»
+               (те же данные, что записываются здесь: хронология + график).
+               Автосейв не мешает переходу: несохранённые подходы уходят в flush
+               при размонтировании страницы *@
+            <a class="exercise-name exercise-link" href="@ExerciseLink.ToUrl(exercise.Name)">
+                <span>💪 @exercise.Name</span>
+                <span class="exercise-link-chev" aria-hidden="true">›</span>
+            </a>
 
             @if (exercise.Sets.Count == 0)
             {

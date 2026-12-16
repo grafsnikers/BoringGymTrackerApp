@@ -246,6 +246,34 @@ main {
     margin-bottom: 0.4rem;
 }
 
+/* Название упражнения как ссылка (история, запись): тап ведёт на страницу
+   упражнения во вкладке «Упражнения». Цвет текста берётся у ".card-dark a".
+   Тап-полоса — не строка текста (~19 px), а контрол «под пальцем»: вертикальные
+   отступы доводят её до ~44 px (планка .btn-step и .suggest-item), а отрицательные
+   маргины гасят и отступы, и зазор под названием — вёрстка карточки не сдвигается
+   (сверху карточки 0.9rem паддинга, -0.75rem в него не вылезает) */
+.exercise-link {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    text-decoration: none;
+    cursor: pointer;
+    padding: 0.75rem 0;
+    margin: -0.75rem 0 -0.35rem;
+}
+
+/* Шеврон «›» — декорация: не для скринридера (те же aria-hidden-спаны, что и
+   суффикс «кг» в полях ввода). Псевдоэлемент content:: от скринридера не скрыть */
+.exercise-link-chev {
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.exercise-link:active {
+    opacity: 0.7;
+}
+
 .set-inputs {
     display: flex;
     gap: 0.5rem;

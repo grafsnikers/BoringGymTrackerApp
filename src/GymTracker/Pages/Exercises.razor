@@ -1,5 +1,7 @@
 @page "/exercises"
+@using Microsoft.AspNetCore.Components
 @inject GitHubClient Github
+@inject NavigationManager Nav
 
 <PageTitle>Упражнения</PageTitle>
 
@@ -48,7 +50,7 @@ else
     // вставляется диффом при смене _selected. Строки хронологии (.set-row) уже
     // анимируются тикетом 03 — их не трогаем.
     <div class="detail-enter">
-        <button class="btn-back" @onclick="@(() => _selected = null)">← К списку</button>
+        <button class="btn-back" @onclick="BackToList">← К списку</button>
 
         <div class="card-dark">
             <div class="exercise-name">💪 @_selected</div>
@@ -80,6 +82,15 @@ else
 }
 
 @code {
+    /// <summary>
+    /// Имя упражнения из query-параметра <c>?name=</c> (ссылки с /history и /record,
+    /// см. <see cref="ExerciseLink"/>). Выбор упражнения — состояние экрана, но
+    /// приходящий извне адрес должен открывать нужную карточку, а не список.
+    /// </summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "name")]
+    public string? RequestedName { get; set; }
+
     private IReadOnlyList<ExerciseSummary> _exercises = [];
     private IReadOnlyList<SetEntry> _timeline = [];
     private IReadOnlyList<Workout> _workouts = [];
@@ -93,6 +104,16 @@ else
         await LoadAsync();
     }
 
+    /// <summary>
+    /// Переход внутри того же маршрута (тап по таб-бару «Упражнения», ссылка на
+    /// другое упражнение) не пересоздаёт страницу — параметры обновляются, и
+    /// выбор должен подстроиться под них.
+    /// </summary>
+    protected override void OnParametersSet()
+    {
+        ApplyRequestedExercise();
+    }
+
     private async Task LoadAsync()
     {
         _loading = true;
@@ -104,6 +125,7 @@ else
             // считается из тех же тренировок, что и хронология — повторных запросов нет
             _workouts = await Github.ListWorkoutsAsync();
             _exercises = ExerciseHistory.ListExercises(_workouts);
+            ApplyRequestedExercise(); // ?name= теперь можно посчитать по загруженной истории
         }
         catch (GithubNotConfiguredException ex)
         {
@@ -124,10 +146,57 @@ else
         }
     }
 
-    private void SelectExercise(ExerciseSummary exercise)
+    private void SelectExercise(ExerciseSummary exercise) => SelectByName(exercise.Name);
+
+    /// <summary>
+    /// Открыть упражнение по имени из <c>?name=</c>. Имя сравнивается и ищется так же,
+    /// как везде в агрегации — без учёта регистра и крайних пробелов; если в истории
+    /// такого имени нет, открывается карточка с пустой хронологией (не «ничего не
+    /// нашлось» и не список): адрес всё равно ведёт на это упражнение.
+    /// Без параметра — список упражнений.
+    /// </summary>
+    private void ApplyRequestedExercise()
     {
-        _selected = exercise.Name;
-        _timeline = ExerciseHistory.Timeline(_workouts, exercise.Name);
+        var requested = RequestedName?.Trim();
+        if (string.IsNullOrEmpty(requested))
+        {
+            ClearSelection();
+            return;
+        }
+
+        SelectByName(requested);
+    }
+
+    private void ClearSelection()
+    {
+        _selected = null;
+        _timeline = [];
+    }
+
+    private void SelectByName(string name)
+    {
+        _selected = name;
+        _timeline = ExerciseHistory.Timeline(_workouts, name);
+    }
+
+    /// <summary>
+    /// «К списку». Упражнение открыто по <c>?name=</c> — уходим на адрес без параметра
+    /// (он перестаёт обещать конкретное упражнение, параметры приходят пустыми и
+    /// выбор сбрасывается в <see cref="ApplyRequestedExercise"/>). Упражнение выбрано
+    /// тапом из списка — URL и так «exercises», навигация не нужна: NavigateTo на тот же URI
+    /// всё равно кладёт запись в историю браузера (same-URI guard нет ни в
+    /// NavigationManager, ни в blazor.webassembly.js — pushState безусловно), и кнопка
+    /// «Назад» вела бы сюда же вместо выхода с /exercises.
+    /// </summary>
+    private void BackToList()
+    {
+        if (string.IsNullOrWhiteSpace(RequestedName))
+        {
+            ClearSelection();
+            return;
+        }
+
+        Nav.NavigateTo(ExerciseLink.Route);
     }
 
 }

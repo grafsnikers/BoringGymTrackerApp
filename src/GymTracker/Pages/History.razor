@@ -62,7 +62,13 @@ else
         @foreach (var exercise in _selected.Exercises)
         {
             <div class="card-dark">
-                <div class="exercise-name">💪 @exercise.Name</div>
+                @* Тап по названию — на страницу упражнения во вкладке «Упражнения»
+                   (хронология + график). Ссылка, а не @onclick: адрес Exercises.razor
+                   читает из ?name= и открывается на этой карточке *@
+                <a class="exercise-name exercise-link" href="@ExerciseLink.ToUrl(exercise.Name)">
+                    <span>💪 @exercise.Name</span>
+                    <span class="exercise-link-chev" aria-hidden="true">›</span>
+                </a>
 
                 @if (exercise.Sets.Count == 0)
                 {
