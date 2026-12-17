@@ -83,7 +83,9 @@ else
             {
                 <div class="set-row">
                     <span class="text-muted" style="font-size: .85rem;">@DayText(entry.Date)</span>
-                    <span>@SetPrefill.WeightText(entry.Weight) кг × @entry.Reps @RussianPluralization.Pluralize(entry.Reps, "повтор", "повтора", "повторов")</span>
+                    @* Число повторений печатает только Pluralize («10 повторов») —
+                       свой @entry.Reps рядом давал бы «10 10 повторов» *@
+                    <span>@SetPrefill.WeightText(entry.Weight) кг × @RussianPluralization.Pluralize(entry.Reps, "повтор", "повтора", "повторов")</span>
                 </div>
             }
         }

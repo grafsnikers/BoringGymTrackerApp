@@ -68,7 +68,8 @@ else
             @foreach (var set in exercise.Sets)
             {
                 <div class="set-row">
-                    <span>@SetPrefill.WeightText(set.Weight) кг × @set.Reps @RussianPluralization.Pluralize(set.Reps, "повтор", "повтора", "повторов")</span>
+                    @* Число повторений печатает только Pluralize («10 повторов») *@
+                    <span>@SetPrefill.WeightText(set.Weight) кг × @RussianPluralization.Pluralize(set.Reps, "повтор", "повтора", "повторов")</span>
                 </div>
             }
 
