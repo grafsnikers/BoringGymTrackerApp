@@ -85,7 +85,7 @@ else
                        владельца 2026-12-14) — фон, ввода не перехватывает *@
                     <div class="input-wrap">
                         <input type="text" inputmode="decimal" class="form-control" @bind:event="oninput"
-                               @bind="_inputs[exercise].Weight" data-weight="true"
+                               @bind="InputsFor(exercise).Weight" data-weight="true"
                                aria-label="@($"Вес «{exercise.Name}», кг")" placeholder="@Hint(exercise).Weight" />
                         <span class="input-suffix" aria-hidden="true">кг</span>
                     </div>
@@ -100,7 +100,7 @@ else
                 </div>
                 <div class="set-field">
                     <input type="text" inputmode="numeric" class="form-control" @bind:event="oninput"
-                           @bind="_inputs[exercise].Reps" aria-label="@($"Повторы «{exercise.Name}»")" placeholder="@Hint(exercise).Reps" />
+                           @bind="InputsFor(exercise).Reps" aria-label="@($"Повторы «{exercise.Name}»")" placeholder="@Hint(exercise).Reps" />
                     <div class="set-step">
                         <button type="button" class="btn-step" aria-label="@($"Повторы «{exercise.Name}»: минус 1")"
                                 @onclick="@(() => StepReps(exercise, -1))">−</button>
@@ -196,6 +196,9 @@ else
     // «списки добавляются синхронно, упражнения не удаляются». По объекту
     // ключа инварианта нет: поля не могут принадлежать чужому упражнению,
     // индекс держать и протаскивать через обработчики не нужно.
+    // Чтения — только через InputsFor (lazy init): прямой _inputs[exercise]
+    // в рендере/обработчиках падал бы KeyNotFoundException, если инвариант
+    // «есть запись на каждое упражнение» нарушится (GlitchTip issue 9274993).
     private readonly Dictionary<Exercise, SetInputs> _inputs = new();
 
     // Список сохранённых тренировок — источник подсказки последнего подхода
@@ -217,6 +220,27 @@ else
     {
         public string Weight { get; set; } = string.Empty;
         public string Reps { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Поля ввода упражнения; при отсутствии записи — создаёт пустые (lazy init).
+    /// Инвариант «каждое упражнение из _workout.Exercises имеет запись в _inputs»
+    /// раньше держался только на синхронных парах Clear+Add (ApplyStoredWorkouts)
+    /// и Add-Add (AddExerciseAsync); рендер (markup: @bind="InputsFor(exercise).…")
+    /// и обработчики читают через этот метод — рендер не падает KeyNotFoundException
+    /// (GlitchTip issue 9274993, /record). Побочный эффект: CurrentStateSignature
+    /// видит лениво созданную запись — сработает ветка «ввод начинался», тело не
+    /// перезаполняется (безопасная сторона, как и расхождение порядка в подписи).
+    /// </summary>
+    private SetInputs InputsFor(Exercise exercise)
+    {
+        if (!_inputs.TryGetValue(exercise, out var inputs))
+        {
+            inputs = new SetInputs();
+            _inputs[exercise] = inputs;
+        }
+
+        return inputs;
     }
 
     // Единицы веса — не в тексте placeholder'а, а суффиксом «кг» внутри поля (справа)
@@ -353,14 +377,10 @@ else
             _inputs.Clear();
             foreach (var exercise in today.Workout.Exercises)
             {
-                // Клон упражнения — тот же код, что в Workout.Clone (автосейвер),
-                // только на уровень ниже: мутации экрана не должны менять объект,
-                // прочитанный из кэша GitHubClient
-                var copy = new Exercise
-                {
-                    Name = exercise.Name,
-                    Sets = exercise.CloneSets(),
-                };
+                // Клон упражнения — общий код (Exercise.Clone, тикет 20 S3):
+                // мутации экрана не должны менять объект, прочитанный из кэша
+                // GitHubClient
+                var copy = exercise.Clone();
                 _workout.Exercises.Add(copy);
 
                 // Предзаполнение (тикет 06): поля упражнения получают его
@@ -409,6 +429,13 @@ else
 
         var added = new Exercise { Name = name };
         var isNewWorkout = _workout.Exercises.Count == 0;
+
+        // У нового упражнения свои пустые поля ввода: подходов ещё нет —
+        // предзаполнять нечем (решение тикета 06). Запись в _inputs — ДО
+        // Add в _workout.Exercises: StateChanged автосейвера синхронно дёргает
+        // StateHasChanged, и рендер не должен увидеть упражнение без полей
+        // (GlitchTip issue 9274993)
+        _inputs[added] = new SetInputs();
         _workout.Exercises.Add(added);
 
         // Аналитика: первое упражнение — новая тренировка (one-shot на сессию)
@@ -419,9 +446,6 @@ else
         _exerciseName = string.Empty;
         _suggestionsHiddenFor = null; // поле очищено — подсказки снова по вводу
 
-        // У нового упражнения свои пустые поля ввода: подходов ещё нет —
-        // предзаполнять нечем (решение тикета 06)
-        _inputs[added] = new SetInputs();
         _autosaver.NotifyChanged(_workout);
 
         // Новое упражнение — в конце списка, фокус на его поле «Вес»
@@ -431,7 +455,7 @@ else
     private void AddSet(Exercise exercise)
     {
         _inputError = null;
-        var inputs = _inputs[exercise]; // поля ввода именно этого упражнения
+        var inputs = InputsFor(exercise); // поля ввода именно этого упражнения
 
         // Пустое поле = согласиться с подсказкой (тикет 07): «+ Подход» у первого
         // подхода записывает последний подход прошлой тренировки. Введённые числа
@@ -493,7 +517,7 @@ else
     // Автосейв не дёргаем: в полях ещё не подхода — он появится по «+ Подход».
     private void StepWeight(Exercise exercise, int sign)
     {
-        var inputs = _inputs[exercise];
+        var inputs = InputsFor(exercise);
         var (baseWeight, _) = BaseValues(exercise);
         var next = SetStepper.AdjustWeight(inputs.Weight, baseWeight, sign * SetStepper.WeightStep);
         if (next is not null)
@@ -504,7 +528,7 @@ else
 
     private void StepReps(Exercise exercise, int sign)
     {
-        var inputs = _inputs[exercise];
+        var inputs = InputsFor(exercise);
         var (_, baseReps) = BaseValues(exercise);
         var next = SetStepper.AdjustReps(inputs.Reps, baseReps, sign * SetStepper.RepsStep);
         if (next is not null)

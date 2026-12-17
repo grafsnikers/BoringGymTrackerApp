@@ -85,6 +85,34 @@ public class WorkoutCloneTests
     }
 
     [Fact]
+    public void Clone_Exercise_ReferenceEquality_HoldsInDictionaryKey()
+    {
+        // Поля ввода /record — словарь с ключом-объектом Exercise (Dictionary<Exercise, …>,
+        // тикет 21 S6). Инвариант «клон не склеивается с оригиналом»: Clone
+        // создаёт семантически равный, но ОТДЕЛЬНЫЙ объект — если бы Exercise
+        // получил value-based Equals/GetHashCode (Name/Sets), словари
+        // полей ввода и снимков автосохранения объединили бы исходное
+        // упражнение и клон в один ключ, и предзаполнение начинало бы менять
+        // объект из кэша GitHubClient.
+        var original = Sample().Exercises[0];
+        var clone = original.Clone();
+
+        Assert.NotSame(original, clone);
+        Assert.Equal(original.Name, clone.Name); // семантически равны…
+        Assert.NotEqual(original, clone); // …но не равны как ключи
+        Assert.NotEqual(original.GetHashCode(), clone.GetHashCode());
+
+        var byReference = new Dictionary<Exercise, string> { [original] = "оригинал" };
+        Assert.False(byReference.ContainsKey(clone)); // клон — отдельный ключ…
+        byReference[clone] = "клон";
+        Assert.Equal(2, byReference.Count); // …не затёр запись оригинала
+        Assert.Equal("оригинал", byReference[original]);
+
+        var setClone = new Exercise { Name = original.Name, Sets = original.CloneSets() };
+        Assert.NotEqual(original, setClone); // ручной конструктор так же не склеивается
+    }
+
+    [Fact]
     public void Clone_EmptyWorkout_EmptyLists()
     {
         var clone = new Workout { Date = new DateTime(2026, 12, 14) }.Clone();
