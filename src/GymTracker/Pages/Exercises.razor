@@ -134,12 +134,30 @@ else
         _notConfigured = false;
         try
         {
+            // Зеркало между сессиями (WorkoutCacheStore): список рендерится сразу,
+            // свежее чтение приходит следом (stale-while-revalidate)
+            var cached = await Github.GetCachedWorkoutsAsync();
+            if (cached is not null)
+            {
+                ApplyWorkouts(cached.Select(s => s.Workout).ToList());
+                _loading = false;
+            }
+
             // одно чтение через кэш GitHubClient (TTL 10 с): список упражнений
             // считается из тех же тренировок, что и хронология — повторных запросов нет
             _workouts = (await Github.ListWorkoutsAsync()).Select(s => s.Workout).ToList();
             _warning = Github.ListWarning; // только после успеха (как в History.razor)
             _exercises = ExerciseHistory.ListExercises(_workouts);
-            ApplyRequestedExercise(); // ?name= теперь можно посчитать по загруженной истории
+            // выбор пользователя не сбрасываем: ?name= разрешаем только пока выбора нет;
+            // у открытого упражнения хронология пересчитывается по свежему списку
+            if (_selected is null)
+            {
+                ApplyRequestedExercise();
+            }
+            else
+            {
+                _timeline = ExerciseHistory.Timeline(_workouts, _selected);
+            }
         }
         catch (GithubNotConfiguredException ex)
         {
@@ -158,6 +176,14 @@ else
         {
             _loading = false;
         }
+    }
+
+    /// <summary>Показать сохранённый список (из зеркала между сессиями): упражнения + ?name=.</summary>
+    private void ApplyWorkouts(IReadOnlyList<Workout> workouts)
+    {
+        _workouts = workouts;
+        _exercises = ExerciseHistory.ListExercises(workouts);
+        ApplyRequestedExercise();
     }
 
     /// <summary>Дата для человека: dd.MM.yyyy вне зависимости от локали браузера.</summary>

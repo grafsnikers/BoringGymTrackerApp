@@ -53,6 +53,7 @@ public sealed class GitHubClient
 
     private readonly HttpClient _http;
     private readonly GitHubSettingsStore _tokens;
+    private readonly WorkoutCacheStore _workoutCache;
 
     private IReadOnlyList<StoredWorkout>? _cache;
     private DateTimeOffset _cacheExpiresUtc;
@@ -76,10 +77,11 @@ public sealed class GitHubClient
     /// </summary>
     internal Task? LastRebuildTask { get; private set; }
 
-    public GitHubClient(HttpClient http, GitHubSettingsStore tokens)
+    public GitHubClient(HttpClient http, GitHubSettingsStore tokens, WorkoutCacheStore workoutCache)
     {
         _http = http;
         _tokens = tokens;
+        _workoutCache = workoutCache;
     }
 
     /// <summary>Проверить сохраненный токен: GET /user. Возвращает логин пользователя.</summary>
@@ -195,7 +197,9 @@ public sealed class GitHubClient
     /// снапшота позволяет не перечитывать неизменившиеся файлы поодиночному
     /// GET'у — расходящиеся sha и новые файлы дочитываются отдельными GET'ами.
     /// Снапшота нет (404/битый) — прежнее поведение: GET на каждый файл.
-    /// Результат кэшируется в памяти на короткое время (CacheTtl).
+    /// Результат кэшируется в памяти на короткое время (CacheTtl) и после успеха
+    /// записывается в зеркало между сессиями (WorkoutCacheStore) — страницы при
+    /// холодном открытии рендерят его через <see cref="GetCachedWorkoutsAsync"/>.
     /// </summary>
     public async Task<IReadOnlyList<StoredWorkout>> ListWorkoutsAsync()
     {
@@ -226,6 +230,7 @@ public sealed class GitHubClient
             _cache = new List<StoredWorkout>();
             _cacheExpiresUtc = DateTimeOffset.UtcNow.Add(CacheTtl);
             ListWarning = null;
+            await _workoutCache.SaveAsync(config.Owner, config.Repo, _cache); // зеркало тоже пустеет
             return _cache;
         }
 
@@ -269,8 +274,30 @@ public sealed class GitHubClient
         _cache = workouts;
         _cacheExpiresUtc = DateTimeOffset.UtcNow.Add(CacheTtl);
 
+        // зеркало между сессиями: следующий холодный старт отрендерит этот список сразу
+        await _workoutCache.SaveAsync(config.Owner, config.Repo, workouts);
+
         ScheduleRebuild(config, snapshot, files.Count, collected);
         return _cache;
+    }
+
+    /// <summary>
+    /// Последнее успешное чтение <see cref="ListWorkoutsAsync"/> из localStorage
+    /// (зеркало, ключ gymtracker.cache.v1): страницы при открытии рендерят его
+    /// сразу, не дожидаясь сети (stale-while-revalidate), свежее чтение
+    /// перезаписывает зеркало. Валидация — owner/repo сверяются с настройками
+    /// (смена репозитория → null); битый JSON или отсутствие ключа → null.
+    /// Никогда не бросает: нет настроек — сверять не с чем, возвращаем null.
+    /// </summary>
+    public async Task<IReadOnlyList<StoredWorkout>?> GetCachedWorkoutsAsync()
+    {
+        var credentials = await _tokens.LoadAsync();
+        if (string.IsNullOrWhiteSpace(credentials.Owner) || string.IsNullOrWhiteSpace(credentials.Repo))
+        {
+            return null;
+        }
+
+        return await _workoutCache.LoadAsync(credentials.Owner, credentials.Repo);
     }
 
     /// <summary>Прочитать одну тренировку по пути в репозитории (data/&lt;file&gt;.json).</summary>
@@ -284,6 +311,8 @@ public sealed class GitHubClient
     /// Сохранить тренировку: PUT contents data/&lt;date&gt;-&lt;slug&gt;.json
     /// (message "workout: &lt;date&gt;" + base64(JSON) + branch; sha при обновлении).
     /// При 409/устаревшем sha — один повтор: GET (новый sha) + PUT.
+    /// После успеха — инвалидация кэша в памяти и обновление зеркала
+    /// между сессиями (<see cref="UpdateMirrorAfterSaveAsync"/>).
     /// </summary>
     public async Task SaveWorkoutAsync(Workout workout, string? path = null)
     {
@@ -299,6 +328,49 @@ public sealed class GitHubClient
         await PutFileWithRetryAsync(
             config, path, message, WorkoutJson.Serialize(workout));
         _cache = null; // инвалидируем кэш списка после записи
+        await UpdateMirrorAfterSaveAsync(config, path, workout);
+    }
+
+    /// <summary>
+    /// Обновить зеркало между сессиями после успешной записи (находка верификации
+    /// 2026-12-17): иначе зеркало отстаёт от собственных сохранений, и следующий
+    /// холодный старт префиллит /record устаревшим телом — автосейв затрёт файл
+    /// сегодняшней тренировки. Элемента нет (новый файл) — вставка в порядке
+    /// «от новых к старым»; зеркала нет (ещё не читали / другой репозиторий) —
+    /// не создаём частичное зеркало: холодный старт сделает полное чтение.
+    /// Best-effort: ошибка зеркала не ломает сохранение.
+    /// </summary>
+    private async Task UpdateMirrorAfterSaveAsync(GitHubConfig config, string path, Workout workout)
+    {
+        try
+        {
+            var mirror = await _workoutCache.LoadAsync(config.Owner, config.Repo);
+            if (mirror is null)
+            {
+                return;
+            }
+
+            var updated = mirror.ToList();
+            var entry = new StoredWorkout(workout, path);
+            var index = updated.FindIndex(s => s.Path == path);
+            if (index >= 0)
+            {
+                updated[index] = entry;
+            }
+            else
+            {
+                // порядок «от новых к старым» (компаратор ListWorkoutsAsync):
+                // вставка перед ПЕРВЫМ более старым; более старых нет — в конец
+                var position = updated.FindIndex(s => s.Workout.Date < workout.Date);
+                updated.Insert(position < 0 ? updated.Count : position, entry);
+            }
+
+            await _workoutCache.SaveAsync(config.Owner, config.Repo, updated);
+        }
+        catch (Exception)
+        {
+            // best-effort: зеркало обновится при следующем успешном чтении
+        }
     }
 
     // ---- Снапшот истории (snapshot + log) ----

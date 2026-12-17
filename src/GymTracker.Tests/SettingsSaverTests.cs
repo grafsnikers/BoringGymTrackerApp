@@ -21,7 +21,7 @@ public class SettingsSaverTests
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
         var js = new FakeJsRuntime();
         var tokens = new GitHubSettingsStore(js);
-        var github = new GitHubClient(http, tokens);
+        var github = new GitHubClient(http, tokens, new WorkoutCacheStore(js));
         return (new SettingsSaver(github, tokens), js, handler);
     }
 
@@ -97,7 +97,7 @@ public class SettingsSaverTests
 
         // новый клиент поверх того же localStorage и того же фейкового транспорта
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
-        var githubAfterSave = new GitHubClient(http, new GitHubSettingsStore(js));
+        var githubAfterSave = new GitHubClient(http, new GitHubSettingsStore(js), new WorkoutCacheStore(js));
         await githubAfterSave.ListWorkoutsAsync();
 
         var contentsRequest = handler.Requests[^1];

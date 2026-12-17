@@ -204,6 +204,14 @@ else
     /// <summary>Путь файла сегодняшней тренировки из списка (null — ещё не записана): автосейв пишет в него, а не пересобирает slug.</summary>
     private string? _todayPath;
 
+    /// <summary>
+    /// Снимок состояния после ApplyStoredWorkouts (упражнения с подходами + текст
+    /// полей ввода): при refresh сравнивается с текущим — «ввод не начинался ли».
+    /// Равенство разрешает перезаполнить тело из свежего чтения, иначе —
+    /// ввод пользователя сохраняется (находка верификации 2026-12-17).
+    /// </summary>
+    private string _appliedSignature = string.Empty;
+
     private sealed class SetInputs
     {
         public string Weight { get; set; } = string.Empty;
@@ -251,39 +259,42 @@ else
         // при ошибке загрузки подсказок просто не будет, запись не сломается.
         try
         {
+            // Зеркало между сессиями (WorkoutCacheStore): последняя известная картина
+            // рендерится сразу, свежее чтение приходит следом (stale-while-revalidate).
+            var cached = await Github.GetCachedWorkoutsAsync();
+            if (cached is not null)
+            {
+                ApplyStoredWorkouts(cached);
+                _loading = false;
+            }
+
             var stored = await Github.ListWorkoutsAsync();
-            var workouts = stored.Select(s => s.Workout).ToList();
-            _history = workouts;
             // битые файлы в data/ пропущены клиентом — показываем приглушённое предупреждение
             _loadWarning ??= Github.ListWarning;
-            // Тот же список — кандидаты подсказок названия упражнения (тикет 09)
-            _candidates = ExerciseHistory.ListExercises(workouts);
-            var today = stored.FirstOrDefault(w => w.Workout.Date.Date == DateTime.Today);
-            _todayPath = today?.Path;
-            if (today is not null)
-            {
-                _workout.Date = today.Workout.Date;
-                _workout.Exercises.Clear();
-                _inputs.Clear();
-                foreach (var exercise in today.Workout.Exercises)
-                {
-                    // Клон упражнения — тот же код, что в Workout.Clone (автосейвер),
-                    // только на уровень ниже: мутации экрана не должны менять объект,
-                    // прочитанный из кэша GitHubClient
-                    var copy = new Exercise
-                    {
-                        Name = exercise.Name,
-                        Sets = exercise.CloneSets(),
-                    };
-                    _workout.Exercises.Add(copy);
 
-                    // Предзаполнение (тикет 06): поля упражнения получают его
-                    // последний подход — в том числе записанный до перезагрузки
-                    // страницы; у упражнения без подходов поля остаются пустыми
-                    var texts = SetPrefill.InputTexts(exercise);
-                    _inputs[copy] = new SetInputs { Weight = texts.Weight, Reps = texts.Reps };
-                }
+            if (cached is null)
+            {
+                // кеша нет — префилл сегодняшней тренировки из первого чтения (прежнее поведение)
+                ApplyStoredWorkouts(stored);
             }
+            else if (CurrentStateSignature() == _appliedSignature)
+            {
+                // ввод не начинался — тело безопасно перезаполнить из свежего чтения:
+                // зеркало между сессиями могло устареть (правка с другого устройства),
+                // и автосейв затёр бы файл сегодняшней тренировки устаревшим телом
+                // (находка верификации 2026-12-17)
+                ApplyStoredWorkouts(stored);
+            }
+            else
+            {
+                // пользователь уже что-то ввёл — тело не трогаем (иначе его ввод
+                // затрётся), обновляем только источник подсказок (тикет 07/09)
+                _history = stored.Select(s => s.Workout).ToList();
+                _candidates = ExerciseHistory.ListExercises(_history);
+            }
+
+            // путь сегодняшнего файла — всегда из свежего чтения: зеркало могло устареть
+            _todayPath = stored.FirstOrDefault(w => w.Workout.Date.Date == DateTime.Today)?.Path;
         }
         catch (GithubNotConfiguredException)
         {
@@ -304,6 +315,62 @@ else
         {
             _loading = false;
         }
+    }
+
+    /// <summary>
+    /// Показать сохранённый список: история/кандидаты подсказок + сегодняшний
+    /// префилл (тикет 06). Вызывается из зеркала между сессиями (WorkoutCacheStore),
+    /// из первого чтения (кеша нет) и при refresh — только если ввод не начинался
+    /// (CurrentStateSignature == _appliedSignature). В конце фиксируется снимок
+    /// состояния для сравнения на refresh.
+    /// </summary>
+    private void ApplyStoredWorkouts(IReadOnlyList<StoredWorkout> stored)
+    {
+        _history = stored.Select(s => s.Workout).ToList();
+        _candidates = ExerciseHistory.ListExercises(_history);
+        var today = stored.FirstOrDefault(w => w.Workout.Date.Date == DateTime.Today);
+        _todayPath = today?.Path;
+        if (today is not null)
+        {
+            _workout.Date = today.Workout.Date;
+            _workout.Exercises.Clear();
+            _inputs.Clear();
+            foreach (var exercise in today.Workout.Exercises)
+            {
+                // Клон упражнения — тот же код, что в Workout.Clone (автосейвер),
+                // только на уровень ниже: мутации экрана не должны менять объект,
+                // прочитанный из кэша GitHubClient
+                var copy = new Exercise
+                {
+                    Name = exercise.Name,
+                    Sets = exercise.CloneSets(),
+                };
+                _workout.Exercises.Add(copy);
+
+                // Предзаполнение (тикет 06): поля упражнения получают его
+                // последний подход — в том числе записанный до перезагрузки
+                // страницы; у упражнения без подходов поля остаются пустыми
+                var texts = SetPrefill.InputTexts(exercise);
+                _inputs[copy] = new SetInputs { Weight = texts.Weight, Reps = texts.Reps };
+            }
+        }
+
+        _appliedSignature = CurrentStateSignature();
+    }
+
+    /// <summary>
+    /// Снимок состояния, которое перезаполняет <see cref="ApplyStoredWorkouts"/>:
+    /// упражнения с подходами и текст полей ввода. Порядок _inputs в подпись не
+    /// гарантируется — расхождение в порядок даёт ложный «dirty» (безопасная
+    /// сторона: тело не перезаполняется, ввод пользователя цел).
+    /// </summary>
+    private string CurrentStateSignature()
+    {
+        var exercises = string.Join(";;", _workout.Exercises.Select(e =>
+            $"{e.Name}|{string.Join(",", e.Sets.Select(s => $"{s.Weight},{s.Reps}"))}"));
+        var inputs = string.Join(";;", _inputs.Select(kv =>
+            $"{kv.Key.Name}|{kv.Value.Weight},{kv.Value.Reps}"));
+        return exercises + "||" + inputs;
     }
 
     private string StatusClass => _autosaver.State switch

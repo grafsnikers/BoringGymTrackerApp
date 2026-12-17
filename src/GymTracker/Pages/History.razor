@@ -768,10 +768,26 @@ else
         _notConfigured = false;
         try
         {
+            // Зеркало между сессиями (WorkoutCacheStore): список рендерится сразу,
+            // свежее чтение приходит следом (stale-while-revalidate)
+            var cached = await Github.GetCachedWorkoutsAsync();
+            if (cached is not null)
+            {
+                ApplyWorkouts(cached);
+                _loading = false;
+            }
+
             _workouts = await Github.ListWorkoutsAsync(); // уже от новых к старым
             _warning = Github.ListWarning; // только после успеха: рядом с красной карточки ошибки предупреждения быть не должно
             _candidates = ExerciseHistory.ListExercises(_workouts.Select(w => w.Workout).ToList());
-            ApplyRequestedWorkout(); // ?date= можно разрешить по загруженной истории
+            // пересчёт выбора по свежему списку (прежнее поведение: ApplyRequestedWorkout
+            // после чтения) — но не во время открытой правки: сброс выбора оборвал бы
+            // черновик (находка верификации 2026-12-17: guard по _selected пинил
+            // устаревший объект зеркала, вторая правка коммитила до-правленное тело)
+            if (!_editing)
+            {
+                ApplyRequestedWorkout();
+            }
         }
         catch (GithubNotConfiguredException ex)
         {
@@ -790,6 +806,14 @@ else
         {
             _loading = false;
         }
+    }
+
+    /// <summary>Показать сохранённый список (из зеркала между сессиями): список + кандидаты + ?date=.</summary>
+    private void ApplyWorkouts(IReadOnlyList<StoredWorkout> workouts)
+    {
+        _workouts = workouts;
+        _candidates = ExerciseHistory.ListExercises(workouts.Select(w => w.Workout).ToList());
+        ApplyRequestedWorkout();
     }
 
 }

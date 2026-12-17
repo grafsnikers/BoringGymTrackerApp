@@ -31,7 +31,7 @@ public class GitHubClientTests
         js.Storage["gymtracker.owner"] = Owner;
         js.Storage["gymtracker.repo"] = Repo;
         js.Storage["gymtracker.branch"] = branch;
-        return (new GitHubClient(http, new GitHubSettingsStore(js)), handler, js);
+        return (new GitHubClient(http, new GitHubSettingsStore(js), new WorkoutCacheStore(js)), handler, js);
     }
 
     private static HttpResponseMessage JsonOk(string json) => FakeHttpHandler.Json(HttpStatusCode.OK, json);
@@ -155,6 +155,122 @@ public class GitHubClientTests
         await client.ListWorkoutsAsync(); // из кэша — новых запросов нет
 
         Assert.Equal(requestsAfterFirst, handler.Requests.Count);
+    }
+
+    // ---- Зеркало между сессиями (WorkoutCacheStore) ----
+
+    [Fact]
+    public async Task ListWorkouts_Success_WritesSessionMirror()
+    {
+        var workout = SampleWorkout();
+        var (client, _, js) = CreateClient(
+            _ => JsonOk("""
+                [{"name":"2026-12-13-bench-press.json","path":"data/2026-12-13-bench-press.json","type":"file"}]
+                """),
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // снапшота нет
+            _ => JsonOk($$"""
+                {"name":"f.json","path":"data/f.json","sha":"sha1","content":"{{Base64(workout)}}"}
+                """));
+
+        await client.ListWorkoutsAsync();
+
+        Assert.True(js.Storage.ContainsKey("gymtracker.cache.v1"));
+        var cached = await client.GetCachedWorkoutsAsync();
+        Assert.NotNull(cached);
+        var stored = Assert.Single(cached);
+        Assert.Equal("Bench Press", stored.Workout.Exercises[0].Name);
+        Assert.Equal("data/2026-12-13-bench-press.json", stored.Path);
+    }
+
+    [Fact]
+    public async Task ListWorkouts_EmptyData_OverwritesMirrorWithEmpty()
+    {
+        var (client, _, js) = CreateClient(
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}""")); // листинга data/ нет
+        // зеркало со старой тренировкой
+        await new WorkoutCacheStore(js).SaveAsync(
+            Owner, Repo, [new StoredWorkout(SampleWorkout(), "data/old.json")]);
+
+        var workouts = await client.ListWorkoutsAsync();
+
+        Assert.Empty(workouts);
+        var cached = await client.GetCachedWorkoutsAsync();
+        Assert.NotNull(cached); // пустая история — валидное состояние, не «кеша нет»
+        Assert.Empty(cached);
+    }
+
+    [Fact]
+    public async Task GetCachedWorkouts_NoSettings_ReturnsNull_NoRequests()
+    {
+        var (client, handler, js) = CreateClient(_ => JsonOk("[]"));
+        js.Storage.Clear();
+
+        Assert.Null(await client.GetCachedWorkoutsAsync());
+        Assert.Empty(handler.Requests); // ни одного запроса: зеркало читается из localStorage
+    }
+
+    [Fact]
+    public async Task GetCachedWorkouts_AfterRepoChange_ReturnsNull()
+    {
+        var (client, _, js) = CreateClient(_ => JsonOk("[]"));
+        await new WorkoutCacheStore(js).SaveAsync(
+            Owner, Repo, [new StoredWorkout(SampleWorkout(), "data/old.json")]);
+        js.Storage["gymtracker.repo"] = "other"; // репозиторий сменился
+
+        Assert.Null(await client.GetCachedWorkoutsAsync());
+    }
+
+    [Fact]
+    public async Task SaveWorkout_ExistingMirror_ReplacesEntry()
+    {
+        var (client, _, js) = CreateClient(
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // GET sha: файла нет
+            _ => JsonOk("{}")); // PUT
+        await new WorkoutCacheStore(js).SaveAsync(
+            Owner, Repo, [new StoredWorkout(SampleWorkout(), "data/2026-12-13-bench-press.json")]);
+        var fresh = SampleWorkout();
+        fresh.Exercises[0].Sets[0].Weight = 80m;
+
+        await client.SaveWorkoutAsync(fresh, "data/2026-12-13-bench-press.json");
+
+        var cached = await client.GetCachedWorkoutsAsync();
+        Assert.NotNull(cached);
+        var stored = Assert.Single(cached);
+        Assert.Equal("data/2026-12-13-bench-press.json", stored.Path);
+        Assert.Equal(80m, stored.Workout.Exercises[0].Sets[0].Weight); // зеркало обновилось
+    }
+
+    [Fact]
+    public async Task SaveWorkout_NewFile_InsertsIntoMirrorSortedNewestFirst()
+    {
+        var (client, _, js) = CreateClient(
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""),
+            _ => JsonOk("{}"));
+        await new WorkoutCacheStore(js).SaveAsync(
+            Owner, Repo, [new StoredWorkout(SampleWorkout(), "data/2026-12-13-old.json")]); // 2026-12-13
+        var newer = SampleWorkout();
+        newer.Date = new DateTime(2026, 12, 14);
+
+        await client.SaveWorkoutAsync(newer, "data/2026-12-14-new.json");
+
+        var cached = await client.GetCachedWorkoutsAsync();
+        Assert.NotNull(cached);
+        Assert.Equal(2, cached.Count);
+        Assert.Equal("data/2026-12-14-new.json", cached[0].Path); // новые к старым
+        Assert.Equal("data/2026-12-13-old.json", cached[1].Path);
+    }
+
+    [Fact]
+    public async Task SaveWorkout_NoMirror_DoesNotCreateKey()
+    {
+        var (client, _, js) = CreateClient(
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""),
+            _ => JsonOk("{}"));
+
+        await client.SaveWorkoutAsync(SampleWorkout());
+
+        // зеркала нет — частичное зеркало не создаём (холодный старт сделает полное чтение)
+        Assert.False(js.Storage.ContainsKey("gymtracker.cache.v1"));
     }
 
     [Fact]
@@ -602,7 +718,7 @@ public class GitHubClientTests
         js.Storage["gymtracker.token"] = Token;
         js.Storage["gymtracker.owner"] = Owner;
         js.Storage["gymtracker.repo"] = Repo;
-        var client = new GitHubClient(http, new GitHubSettingsStore(js));
+        var client = new GitHubClient(http, new GitHubSettingsStore(js), new WorkoutCacheStore(js));
 
         await Assert.ThrowsAsync<GithubNetworkException>(() => client.ValidateTokenAsync());
     }

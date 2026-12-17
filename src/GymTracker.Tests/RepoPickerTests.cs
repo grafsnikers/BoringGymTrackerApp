@@ -20,7 +20,7 @@ public class RepoPickerTests
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
         var js = new FakeJsRuntime();
         js.Storage["gymtracker.token"] = Token;
-        return (new GitHubClient(http, new GitHubSettingsStore(js)), handler);
+        return (new GitHubClient(http, new GitHubSettingsStore(js), new WorkoutCacheStore(js)), handler);
     }
 
     // ---- GitHubClient.ListReposAsync ----
@@ -99,7 +99,7 @@ public class RepoPickerTests
     {
         var handler = new FakeHttpHandler(_ => FakeHttpHandler.Json(HttpStatusCode.OK, "[]"));
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.com/") };
-        var client = new GitHubClient(http, new GitHubSettingsStore(new FakeJsRuntime()));
+        var client = new GitHubClient(http, new GitHubSettingsStore(new FakeJsRuntime()), new WorkoutCacheStore(new FakeJsRuntime()));
 
         await Assert.ThrowsAsync<GithubNotConfiguredException>(() => client.ListReposAsync());
         Assert.Empty(handler.Requests);
