@@ -1,19 +1,19 @@
 namespace GymTracker.Services;
 
 /// <summary>
-/// Конфигурация Sentry (ошибка-мониторинг). DSN публичен by design — вшит в
-/// клиентское приложение (GitHub Pages); пустая строка = Sentry выключен, ошибки
-/// никуда не уходят (безопасно для unit-тестов и локального запуска без аккаунта).
+/// Конфигурация системы error-monitoring. Используется GlitchTip (Sentry-protocol
+/// совместимый): клиент — официальный Sentry .NET SDK, сервер — GlitchTip.
+/// DSN публичен by design — вшит в клиентское приложение (GitHub Pages);
+/// пустая строка = отправка выключена (безопасно для unit-тестов и локального запуска).
 /// </summary>
 public static class SentryConfig
 {
     /// <summary>
-    /// DSN проекта Sentry (Sentry → Projects → [проект] → Client Keys (DSN),
-    /// вид «https://…@o….ingest.sentry.io/…»). Вставьте значение и закоммитьте;
-    /// оставьте пустым, чтобы отключить отправку.
+    /// DSN проекта GlitchTip (GlitchTip → проект → Settings → Client Keys / DSN),
+    /// вид «https://&lt;key&gt;@app.glitchtip.com/&lt;project_id&gt;». Пустая строка — отключить отправку.
     /// </summary>
-    public const string Dsn = "";
+    public const string Dsn = "https://10d9030104214975afa5a6c7ab633f65@app.glitchtip.com/30764";
 
-    /// <summary>Метка релиза — видна в Sentry для фильтрации событий по версии.</summary>
+    /// <summary>Метка релиза — видна в GlitchTip для фильтрации событий по версии.</summary>
     public const string Release = "gymtracker-poc";
 }

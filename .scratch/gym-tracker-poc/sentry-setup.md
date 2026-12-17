@@ -1,66 +1,56 @@
-# Sentry: пошаговая настройка (для владельца)
+# Error-monitoring: GlitchTip (Sentry-protocol)
 
-Sentry — бесплатное облако ошибка-мониторинга (Free tier: 5 000 событий/мес,
-1 член команды, 30 дней хранения). Клиент уже подключён (`Sentry.AspNetCore.Blazor.WebAssembly`,
-`builder.UseSentry` в `Program.cs`); осталось завести проект и вставить DSN.
+Клиент — официальный **Sentry .NET SDK** (`Sentry.AspNetCore.Blazor.WebAssembly` 7.1.0,
+`builder.UseSentry` в `Program.cs`). Сервер — **GlitchTip** (Sentry-protocol совместимый,
+бесплатный hosted https://app.glitchtip.com). Sentry-аккаунт не нужен — GlitchTip принимает
+те же DSN/SDK-вызовы.
 
-> DSN — не секрет: он публичен by design (вшит в клиент на GitHub Pages). Злоумышленник
-> с DSN может наслать мусорные события, поэтому в шаге 6 включаем лимит/фильтр.
+> DSN публичен by design — вшит в клиент на GitHub Pages. protect от мусора — в шаге «Защита».
 
-## 1. Аккаунт
+## Что уже сделано (код)
 
-1. Открыть https://sentry.io → **Sign Up** (можно через GitHub-аккаунт).
-2. Подтвердить email, выбрать тип проекта — **Other** (не JS/Python/.NET — у нас Blazor WASM).
-   Платёжную карту не требуют: Free tier активируется без карты.
+- `src/GymTracker/Services/SentryConfig.cs` — `Dsn` ( GlitchTip DSN) и `Release`.
+  Пустая строка = отправка выключена.
+- `Program.cs` — `builder.UseSentry(...)`: `SendDefaultPii=false`,
+  `DisableSentryHttpMessageHandler=true` (иначе каждый 404/401 от GitHub API шумел бы).
+- `Services/ErrorReporter.cs` — единая точка: отсеивает «ожидаемые» ветки
+  (нет токена/репо, 404 пустого репо), выставляет уровень (network/rate-limit/throttle →
+  Warning, прочее → Error), no-op если SDK не инициализирован (тесты).
+- `GitHubClient` репортит в 3 точках: обёртка `EnsureSuccessAsync`, `SendAsync` (сеть),
+  catch битого файла в `ListWorkoutsAsync`.
+- Незапланированные .NET-исключения (рендер Blazor и пр.) ловит сам integration-пакет.
 
-## 2. Создать organization + проект
+## Проверено end-to-end (2026-12-17, с реальным DSN)
 
-1. После онбординга Sentry предложит создать **Organization** — назвать, например, `GymTracker`.
-2. В organization → **Projects** → **Create Project**.
-3. PLATFORM: выбрать **Other** (или **Blazor WebAssembly**, если есть в списке).
-4. Имя проекта: `gymtracker`. → **Create Project**.
+- CORS preflight `OPTIONS /api/30764/envelope/` → `200`,
+  `access-control-allow-origin: *` — браузерный SDK может слать.
+- Прямой `POST` envelope → `200` + `{"id":"…"}` — GlitchTip принял.
+- Sentry .NET SDK (console, `Debug=true`) → `HttpTransport: Envelope … successfully sent`,
+  platform `csharp`, release `gymtracker-poc` — событие ушло и принято.
+- Build 0/0, 351/351 тестов; хост стартует (`GET /` → 200).
 
-## 3. Взять DSN
+## Как проверить, что события доходят (после деплоя)
 
-1. В проекте → **Settings** → **Client Keys (DSN)** (или **Settings → Projects → gymtracker → Client Keys**).
-2. Скопировать строку вида:
-   `https://xxxxxxxx@oyyyyyyyy.ingest.us.sentry.io/zzzzzzz`
-3. Это и есть `Dsn` для `SentryConfig.cs`.
+1. Запушить в `master` руками → `.github/workflows/pages.yml` деплоит на GitHub Pages.
+2. Открыть https://grafsnikers.github.io/BoringGymTrackerApp/, воспроизвести ошибку —
+   например, на «Настройках» ввести неверный токен → «Проверить» (`GithubAuthException`).
+3. GlitchTip → проект → **Issues** — событие появляется за ~1 мин.
+   (Тестовые события `glitchtip-test-from-agent` / `glitchtip-curl-test` уже были отправлены —
+   их можно найти/удалить в Issues.)
 
-## 4. Вставить DSN в код
+## Защита от мусора (рекомендуется)
 
-Открыть `src/GymTracker/Services/SentryConfig.cs` и подставить в константу:
+DSN публичен, поэтому в GlitchTip → проект → **Settings / Inbound Filters** (если доступно
+на тарифе) включить фильтр по **Releases**; лимит Free-tier GlitchTip и так режет сам.
 
-```csharp
-public const string Dsn = "https://xxxxxxxx@oyyyyyyyy.ingest.us.sentry.io/zzzzzzz";
-```
+## Что НЕ покрыто (осознанно)
 
-Пустая строка = Sentry выключен (приложение работает, ошибки никуда не уходят).
+- JS-ошибки (`window.onerror` / unhandledrejection) — их не ловит .NET-SDK; инлайн-скрипты
+  `index.html` защищены try/catch, некритично.
+- Breadcrumb-и (навигация/действия) — для точечной диагностики; можно добавить
+  `ErrorReporter.Breadcrumb` при необходимости.
 
-## 5. Запушить и проверить
+## Смена DSN / отключение
 
-1. Закоммитить правку, **запушить в `master` руками** (агенту пушить запрещено — см. CLAUDE.md).
-   Push в `master` запускает `.github/workflows/pages.yml` → деплой на GitHub Pages.
-2. Открыть https://grafsnikers.github.io/BoringGymTrackerApp/ , воспроизвести ошибку
-   (например, ввести неверный токен на «Настройках» → «Проверить» — это `GithubAuthException`).
-3. В Sentry → проект `gymtracker` → **Issues** — событие должно появиться в течение ~1 мин.
-
-## 6. Защита от мусора (рекомендуется)
-
-DSN публичен, поэтому в проекте Sentry → **Settings → Inbound Filters**:
-- включить **Releases** filter (отсекает события с чужим release);
-- при желании **Origin/URL filters** по домену `grafsnikers.github.io`.
-Лимит Free-tier (5 000/мес) Sentry и так режет сам.
-
-## Что уже ловится без донастройки
-
-- **Незапланированные .NET-исключения** (в т.ч. из рендера Blazor) — integration-пакет.
-- **Ошибки GitHub API / автосохранения** — `ErrorReporter` в `GitHubClient`
-  (авторизация, rate-limit, троттлинг, конфликт, сеть, битый файл).
-  «Ожидаемые» ветки (нет токена/репо, 404 пустого репо) намеренно НЕ репортятся.
-
-## Возможное развитие (не сделано)
-
-- JS-ошибки (`window.onerror` / unhandledrejection) — отдельный слой, не покрывается
-  .NET-SDK; сейчас инлайн-скрипты index.html защищены try/catch, поэтому не критично.
-- Breadcrumb-и (навигация/действия) — для точечной диагностики; можно добавить `ErrorReporter.Breadcrumb`.
+Правка `SentryConfig.Dsn` → коммит → push в `master`. Пустая строка — полностью выключить
+отправку (приложение работает как раньше).
