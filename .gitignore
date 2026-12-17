@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# GlitchTip / Sentry auth token — никогда не коммитить
+.sentryclirc
