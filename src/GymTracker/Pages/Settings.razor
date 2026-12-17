@@ -4,6 +4,7 @@
 @inject SettingsSaver SettingsSave
 @inject GitHubClient Github
 @inject HttpClient Http
+@inject Analytics Analytics
 
 <PageTitle>Настройки</PageTitle>
 
@@ -242,7 +243,13 @@
     {
         await Themes.SetAsync(theme);
         _isLight = theme == Theme.Light;
+        // Аналитика: какая тема востребована (dark — дефолт, light — выбор)
+        _ = Analytics.TrackAsync("theme_toggled",
+            new Dictionary<string, string> { ["theme"] = theme.ToString().ToLowerInvariant() });
     }
+
+    /// <summary>Первое ли сохранение токена в этой вкладке (для prop first у token_saved).</summary>
+    private bool _firstTokenSave = true;
 
     private async Task SaveAndValidateAsync()
     {
@@ -276,6 +283,14 @@
             _success = string.IsNullOrEmpty(outcome.Login)
                 ? "Токен проверен и сохранён."
                 : $"Токен проверен и сохранён. Пользователь GitHub: {outcome.Login}.";
+
+            // Аналитика: токен сохранён и репозиторий проверен (одна из
+            // «здоровых» воронок POC: дошли ли люди до реальных данных);
+            // first=true — первое сохранение в этой сессии (повторные правки
+            // не шумят). Login/owner/repo в props не кладём (лимит 120 байт).
+            _ = Analytics.TrackOnceAsync("token_saved",
+                new Dictionary<string, string> { ["first"] = (_firstTokenSave ? "true" : "false") });
+            _firstTokenSave = false;
 
             // токен проверен — автозагружаем список репозиториев по нему;
             // сохранённый выбор не перетираем (keepCurrent)

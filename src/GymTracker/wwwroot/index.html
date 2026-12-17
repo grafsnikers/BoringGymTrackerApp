@@ -25,6 +25,11 @@
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
+    <!-- Аналитика: Umami Cloud. Script ID — публичный by design (как GlitchTip DSN);
+         SPA-навигация (tab-bar, ?name=/?date=) отрабатывается скриптом автоматически
+         (docs.umami.is → track-single-page-apps). Локальные прогоны тоже считаются —
+         решение владельца 2026-12-17 («считать всё»). -->
+    <script defer src="https://cloud.umami.is/script.js" data-website-id="d17b8cd1-d86d-4162-a570-adb601c99c01"></script>
     <!-- Бандл scoped-CSS (GymTracker.styles.css) не линкуем: в проекте нет scoped-CSS
          (<style>-блоков в .razor), бандл не генерится — ссылка давала 404 на каждой
          загрузке. Если scoped-CSS появится, ссылку нужно вернуть. -->

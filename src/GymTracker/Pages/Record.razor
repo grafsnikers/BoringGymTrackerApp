@@ -2,6 +2,7 @@
 @implements IAsyncDisposable
 @inject GitHubClient Github
 @inject IJSRuntime JS
+@inject Analytics Analytics
 
 <PageTitle>Запись тренировки</PageTitle>
 
@@ -247,7 +248,22 @@ else
     {
         // путь сегодняшней тренировки (тикет 02 карты workout-editing): автосейв
         // пишет в тот же файл, из которого читали; null — первая запись дня
-        _autosaver = new WorkoutAutosaver(w => Github.SaveWorkoutAsync(w, _todayPath));
+        _autosaver = new WorkoutAutosaver(async w =>
+        {
+            try
+            {
+                await Github.SaveWorkoutAsync(w, _todayPath);
+            }
+            catch (Exception ex) when (ex is GithubApiException or GithubNetworkException
+                or GithubNotConfiguredException)
+            {
+                // Аналитика: автосохранение упало — тип ошибки (github_error
+                // отправит ErrorReporter внутри клиента; здесь — свой источник)
+                _ = Analytics.TrackAsync("save_failed",
+                    new Dictionary<string, string> { ["kind"] = ErrorReporter.GithubErrorKind(ex) });
+                throw;
+            }
+        });
         _autosaver.StateChanged += StateHasChanged;
     }
 
@@ -392,7 +408,14 @@ else
         }
 
         var added = new Exercise { Name = name };
+        var isNewWorkout = _workout.Exercises.Count == 0;
         _workout.Exercises.Add(added);
+
+        // Аналитика: первое упражнение — новая тренировка (one-shot на сессию)
+        if (isNewWorkout)
+        {
+            await Analytics.TrackOnceAsync("workout_created");
+        }
         _exerciseName = string.Empty;
         _suggestionsHiddenFor = null; // поле очищено — подсказки снова по вводу
 
@@ -416,6 +439,15 @@ else
         var last = ExerciseHistory.LastSetBefore(_history, exercise.Name, _workout.Date);
         var weightText = inputs.Weight.Trim();
         var repsText = inputs.Reps.Trim();
+        // Аналитика (до подстановки подсказки): подход записан числами из
+        // подсказки прошлой тренировки — пустые оба поля, «согласились» тапом
+        // (тикеты 06/07); ценность предзаполнения
+        var hintUsed = last is not null && weightText.Length == 0 && repsText.Length == 0;
+        if (hintUsed)
+        {
+            _ = Analytics.TrackAsync("prefill_used");
+        }
+
         if (last is not null)
         {
             if (weightText.Length == 0)
@@ -536,6 +568,10 @@ else
         _inputError = null;
         _exerciseName = suggestion.Display;
         _suggestionsHiddenFor = suggestion.Display;
+        // Аналитика: название взято из подсказок (каталог/история/слияние) —
+        // ценность фичи 09/14/15
+        _ = Analytics.TrackAsync("suggestion_used",
+            new Dictionary<string, string> { ["origin"] = suggestion.Origin.ToString().ToLowerInvariant() });
         await BlurActiveAsync();
     }
 
@@ -571,6 +607,22 @@ else
         catch (JSException) { }
 
         await AddExerciseAsync();
+    }
+
+    /// <summary>
+    /// Индикатор + аналитика автосохранения: workout_saved — один раз на сессию
+    /// (первый успешный PUT; повторные сохранения в той же вкладке не шумят),
+    /// save_failed — при каждом падении (важно: сколько людей теряет данные).
+    /// </summary>
+    private void OnAutosaverStateChanged()
+    {
+        StateHasChanged();
+        // save_failed отправляется из catch автосейвера (там есть сам exception
+        // и его тип); здесь — только успешное сохранение (one-shot на сессию)
+        if (_autosaver.State == SaveState.Saved)
+        {
+            _ = Analytics.TrackOnceAsync("workout_saved");
+        }
     }
 
     public async ValueTask DisposeAsync()

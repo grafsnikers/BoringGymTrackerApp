@@ -7,6 +7,7 @@
    Анимаций у графика нет (решение спеки). *@
 @using static GymTracker.Services.ExerciseChart
 @inject IJSRuntime JS
+@inject Analytics Analytics
 
 <div class="card-dark">
     @* герой — только когда дни есть: _days[^1] на пустом списке — исключение *@
@@ -140,6 +141,9 @@
         _metric = metric;
         _cross = -1; // при смене Метрики Кроссхейр сбрасывается
         Rebuild();
+        // Аналитика: какая Метрика востребована на графике
+        _ = Analytics.TrackAsync("chart_metric_changed",
+            new Dictionary<string, string> { ["metric"] = metric.ToString().ToLowerInvariant() });
     }
 
     private void OnPeriod(ChangeEventArgs e)
@@ -147,6 +151,9 @@
         _period = e.Value?.ToString() is "all" or null ? null : int.Parse(e.Value!.ToString()!);
         _cross = -1; // при смене Периода Кроссхейр сбрасывается
         Rebuild();
+        // Аналитика: какой Период востребован на графике («all» = «всё»)
+        _ = Analytics.TrackAsync("chart_period_changed",
+            new Dictionary<string, string> { ["period"] = _period?.ToString() ?? "all" });
     }
 
     private void Rebuild()
