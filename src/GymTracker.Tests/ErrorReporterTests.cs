@@ -38,6 +38,35 @@ public class ErrorReporterTests
         Assert.Equal(SentryLevel.Error, ErrorReporter.LevelFor(new InvalidOperationException("boom")));
     }
 
+    [Theory]
+    [InlineData("auth")]
+    [InlineData("ratelimit")]
+    [InlineData("throttled")]
+    [InlineData("conflict")]
+    [InlineData("notfound")]
+    [InlineData("notconfigured")]
+    [InlineData("network")]
+    [InlineData("other")]
+    public void GithubErrorKind_KnownTypes(string expected)
+    {
+        Exception exception = expected switch
+        {
+            "auth" => new GithubAuthException("token"),
+            "ratelimit" => new GithubRateLimitException("limit", 0, null),
+            "throttled" => new GithubThrottledException("throttled", 429, null),
+            "conflict" => new GithubConflictException("409"),
+            "notfound" => new GithubNotFoundException("404"),
+            "notconfigured" => new GithubNotConfiguredException("нет токена"),
+            "network" => new GithubNetworkException("offline"),
+            _ => new InvalidOperationException("boom"),
+        };
+        Assert.Equal(expected, ErrorReporter.GithubErrorKind(exception));
+    }
+
+    [Fact]
+    public void GithubErrorKind_GenericApiException_FallsBackToApi() =>
+        Assert.Equal("api", ErrorReporter.GithubErrorKind(new GithubApiException("500", 500)));
+
     [Fact]
     public void Report_WhenSentryDisabled_DoesNotThrow()
     {

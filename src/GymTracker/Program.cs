@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 using GymTracker;
 using GymTracker.Services;
 
@@ -35,5 +37,15 @@ builder.Services.AddScoped(sp => new GitHubClient(
     sp.GetRequiredService<GitHubSettingsStore>(),
     sp.GetRequiredService<WorkoutCacheStore>()));
 builder.Services.AddScoped<SettingsSaver>();
+// Продуктовая аналитика (Umami Cloud): события через window.umami.track,
+// best-effort — без скрипта аналитики no-op (unit-тесты, offline, adblock).
+// ErrorReporter (статика, зовётся из GitHubClient) получает её сюда же:
+// github_error уходит в Umami из той же точки, что и Sentry.
+builder.Services.AddSingleton(sp => new Analytics(sp.GetRequiredService<IJSRuntime>()));
+ErrorReporter.Configure(sp => sp.GetRequiredService<Analytics>());
 
-await builder.Build().RunAsync();
+// Контейнер строим явно: ErrorReporter (статика) резолвит из него Analytics,
+// чтобы github_error уходил в Umami из той же точки, что и Sentry.
+var host = builder.Build();
+ErrorReporter.SetServices(host.Services);
+await host.RunAsync();

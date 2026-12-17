@@ -3,6 +3,7 @@
 @using System.Globalization
 @inject GitHubClient Github
 @inject NavigationManager Nav
+@inject Analytics Analytics
 
 <PageTitle>Упражнения</PageTitle>
 
@@ -217,8 +218,16 @@ else
 
     private void SelectByName(string name)
     {
+        if (string.Equals(_selected, name, StringComparison.OrdinalIgnoreCase))
+        {
+            return; // то же упражнение — повторного открытия нет
+        }
+
         _selected = name;
         _timeline = ExerciseHistory.Timeline(_workouts, name);
+        // Аналитика: открыта история упражнения (с /history, /record или списка) —
+        // востребованность просмотра; имя в props не кладём (лимит 120 байт)
+        _ = Analytics.TrackAsync("exercise_selected");
     }
 
     /// <summary>

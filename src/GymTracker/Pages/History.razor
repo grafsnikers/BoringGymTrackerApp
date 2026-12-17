@@ -4,6 +4,7 @@
 @inject GitHubClient Github
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject Analytics Analytics
 
 <PageTitle>История</PageTitle>
 
@@ -567,6 +568,9 @@ else
     {
         OnNameInput(ei, suggestion.Display);
         _suggestionsHiddenFor = suggestion.Display;
+        // Аналитика: имя упражнения взято из подсказок в режиме правки (как /record)
+        _ = Analytics.TrackAsync("suggestion_used",
+            new Dictionary<string, string> { ["origin"] = suggestion.Origin.ToString().ToLowerInvariant(), ["where"] = "edit" });
         await BlurActiveAsync();
     }
 
@@ -674,6 +678,8 @@ else
             _editing = false;
             ResetEdit();
             _saveState = SaveState.Saved;
+            // Аналитика: правка тренировки сохранена (one-shot на сессию)
+            _ = Analytics.TrackOnceAsync("workout_saved");
             await LoadAsync(); // успех — перечитать историю (кэш уже инвалидирован)
         }
         catch (Exception ex) when (ex is GithubApiException or GithubNetworkException
@@ -682,6 +688,8 @@ else
             // ошибка — остаться в режиме правки, черновик не теряем
             _saveError = ex.Message;
             _saveState = SaveState.Error;
+            _ = Analytics.TrackAsync("save_failed",
+                new Dictionary<string, string> { ["kind"] = ErrorReporter.GithubErrorKind(ex) });
         }
     }
 
@@ -733,7 +741,14 @@ else
             return;
         }
 
+        var previous = _selected;
         _selected = _workouts.FirstOrDefault(w => w.Workout.Date.Date == date);
+        // Аналитика: открыта карточка тренировки (?date=) — не при пересчёте
+        // той же даты (refresh/кеш), где previous == текущий выбор
+        if (_selected is not null && !ReferenceEquals(_selected, previous))
+        {
+            _ = Analytics.TrackAsync("workout_opened");
+        }
     }
 
     /// <summary>
