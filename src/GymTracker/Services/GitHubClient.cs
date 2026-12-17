@@ -257,6 +257,8 @@ public sealed class GitHubClient
                 // или пустое содержимое (GithubApiException со статусом 200 из
                 // GetFileContentAsync). 404/401/403/5xx — не «битый файл», проходят
                 // наверх как до батча (находка верификации 2026-12-16).
+                // Битый файл — признак порчи данных: репортим в Sentry, но чтение не прерываем.
+                ErrorReporter.Report(ex);
                 skipped.Add(path);
             }
         }
@@ -707,12 +709,33 @@ public sealed class GitHubClient
         }
         catch (HttpRequestException ex)
         {
-            throw new GithubNetworkException(
+            var wrapped = new GithubNetworkException(
                 $"Нет связи с GitHub: {ex.Message}. Проверьте интернет-соединение.", ex);
+            // Сеть часто отсутствует (offline) — это Warning, не Error (см. ErrorReporter.LevelFor).
+            ErrorReporter.Report(wrapped);
+            throw wrapped;
         }
     }
 
+    /// <summary>
+    /// Обёртка над <see cref="EnsureSuccessCoreAsync"/>: любая типизированная ошибка
+    /// GitHub API уходит в Sentry (ожидаемые ветки NotConfigured/NotFound отсеивает
+    /// <see cref="ErrorReporter"/>), затем пробрасывается наверх — поведение не меняется.
+    /// </summary>
     private static async Task EnsureSuccessAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            await EnsureSuccessCoreAsync(response);
+        }
+        catch (Exception ex)
+        {
+            ErrorReporter.Report(ex);
+            throw;
+        }
+    }
+
+    private static async Task EnsureSuccessCoreAsync(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
         {
