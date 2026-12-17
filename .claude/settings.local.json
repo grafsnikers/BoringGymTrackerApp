@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl *app.glitchtip.com/api/0/*)"
+    ]
+  }
+}
