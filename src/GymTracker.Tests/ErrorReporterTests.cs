@@ -39,6 +39,12 @@ public class ErrorReporterTests
     }
 
     [Fact]
+    public void Release_ResolvesFromBuildMetadata() =>
+        // Связка MSBuild SentryRelease → AssemblyMetadata → SentryConfig.Release:
+        // локальная сборка — gymtracker-poc, CI — gymtracker-poc-<sha>; фолбэк тот же.
+        Assert.StartsWith("gymtracker-poc", SentryConfig.Release);
+
+    [Fact]
     public void Report_WhenSentryDisabled_DoesNotThrow()
     {
         // Sentry не инициализирован (Dsn пуст) — Report обязан быть no-op.

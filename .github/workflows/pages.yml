@@ -31,8 +31,10 @@ jobs:
           dotnet-version: '11.0.x'
           dotnet-quality: 'ga'
 
+      # Метка релиза GlitchTip: короткий SHA коммита — события в GlitchTip
+      # коррелируются с конкретным деплоем (SentryConfig.Release ← AssemblyMetadata).
       - name: Publish
-        run: dotnet publish src/GymTracker -c Release -o publish
+        run: dotnet publish src/GymTracker -c Release -o publish -p:SentryRelease=gymtracker-poc-${GITHUB_SHA::7}
 
       - name: Rewrite base href
         run: |
