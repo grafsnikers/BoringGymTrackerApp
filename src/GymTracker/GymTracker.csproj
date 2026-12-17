@@ -8,6 +8,18 @@
     <StaticWebAssetSpaFallbackEnabled>true</StaticWebAssetSpaFallbackEnabled>
   </PropertyGroup>
 
+  <!-- Метка релиза для GlitchTip (SentryConfig.Release): CI (pages.yml) передаёт
+       короткий SHA коммита через -p:SentryRelease=...; локальная сборка получает
+       gymtracker-poc по умолчанию. ($Version здесь ещё не установлен SDK-дефолтами —
+       не используем.) -->
+  <PropertyGroup>
+    <SentryRelease Condition="'$(SentryRelease)' == ''">gymtracker-poc</SentryRelease>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="SentryRelease" Value="$(SentryRelease)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.Components.Gateway" Version="11.0.1" PrivateAssets="all" />

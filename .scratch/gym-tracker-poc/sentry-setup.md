@@ -11,6 +11,11 @@
 
 - `src/GymTracker/Services/SentryConfig.cs` — `Dsn` ( GlitchTip DSN) и `Release`.
   Пустая строка = отправка выключена.
+- `Release` — метка версии сборки (уникальна на коммит): MSBuild-свойство
+  `SentryRelease` → `AssemblyMetadata` → `SentryConfig.Release`; `pages.yml`
+  передаёт `-p:SentryRelease=gymtracker-poc-<короткий SHA>`, локальная сборка —
+  `gymtracker-poc` (он же фолбэк, если метаданные не вшиты). События в GlitchTip
+  фильтруются по релизу = коррелируются с конкретным деплоем.
 - `Program.cs` — `builder.UseSentry(...)`: `SendDefaultPii=false`,
   `DisableSentryHttpMessageHandler=true` (иначе каждый 404/401 от GitHub API шумел бы).
 - `Services/ErrorReporter.cs` — единая точка: отсеивает «ожидаемые» ветки

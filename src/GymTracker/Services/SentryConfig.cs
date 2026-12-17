@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace GymTracker.Services;
 
 /// <summary>
@@ -14,6 +16,24 @@ public static class SentryConfig
     /// </summary>
     public const string Dsn = "https://10d9030104214975afa5a6c7ab633f65@app.glitchtip.com/30764";
 
-    /// <summary>Метка релиза — видна в GlitchTip для фильтрации событий по версии.</summary>
-    public const string Release = "gymtracker-poc";
+    /// <summary>
+    /// Метка релиза — видна в GlitchTip для фильтрации событий по версии сборки.
+    /// Вшивается на сборке через MSBuild-свойство <c>SentryRelease</c> (AssemblyMetadata):
+    /// CI (pages.yml) передаёт короткий SHA коммита, локальная сборка — «gymtracker-poc».
+    /// Фолбэк — «gymtracker-poc» (метаданные отсутствуют).
+    /// </summary>
+    public static string Release { get; } = ResolveRelease();
+
+    private static string ResolveRelease()
+    {
+        foreach (var attribute in typeof(SentryConfig).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+        {
+            if (attribute.Key == "SentryRelease" && !string.IsNullOrWhiteSpace(attribute.Value))
+            {
+                return attribute.Value;
+            }
+        }
+
+        return "gymtracker-poc";
+    }
 }
