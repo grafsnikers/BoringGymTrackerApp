@@ -14,6 +14,15 @@ public sealed class Workout
 }
 
 /// <summary>Упражнение внутри тренировки (например, «жим лежа»).</summary>
+/// <remarks>
+/// Ключ словаря в /record (Dictionary&lt;Exercise, …&gt;): Equals/GetHashCode — по
+/// ссылке (дефолт object). Намеренно НЕ value-based (Name/Sets): Clone создаёт
+/// семантически равный Exercise-клон, и value-equality склеил бы поля ввода
+/// исходного и клона в один ключ — «предзаполнение не должно менять объект,
+/// прочитанный из кэша» (WorkoutAutosaver снимает Clone'ом) перестало бы
+/// выполняться. Ссылочная семантика держит инвариант: у каждого объекта в
+/// _workout.Exercises своя запись в _inputs.
+/// </remarks>
 public sealed class Exercise
 {
     public string Name { get; set; } = string.Empty;
