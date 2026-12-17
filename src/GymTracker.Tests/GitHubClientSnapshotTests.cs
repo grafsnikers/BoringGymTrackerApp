@@ -88,6 +88,30 @@ public class GitHubClientSnapshotTests
     // ---- Чтение через снапшот ----
 
     [Fact]
+    public async Task ListWorkouts_KeepsFilePathForSave()
+    {
+        var w1 = Sample(1);
+        var (client, _, _) = CreateClient(req =>
+        {
+            var uri = req.RequestUri!.ToString();
+            if (uri == DirectoryUrl)
+            {
+                return JsonOk(DirectoryListing(("2026-12-01-a.json", "s1")));
+            }
+
+            Assert.Equal(SnapshotUrl, uri);
+            return SnapshotResponse(SnapshotOf(("2026-12-01-a.json", "s1", w1)));
+        });
+
+        var stored = await client.ListWorkoutsAsync();
+
+        // контракт тикета 02: путь файла — часть результата ListWorkoutsAsync
+        var one = Assert.Single(stored);
+        Assert.Equal("data/2026-12-01-a.json", one.Path);
+        Assert.Equal(1, one.Workout.Date.Day);
+    }
+
+    [Fact]
     public async Task ListWorkouts_SnapshotHit_NoPerFileGets()
     {
         var w1 = Sample(1);
@@ -113,7 +137,7 @@ public class GitHubClientSnapshotTests
             return SnapshotResponse(snapshot);
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         // листинг + снапшот — ни одного пофайлового GET (было N+1)
         Assert.Equal(2, handler.Requests.Count);
@@ -154,7 +178,7 @@ public class GitHubClientSnapshotTests
             return FileContent(w2Fresh);
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         Assert.Equal(3, handler.Requests.Count); // листинг + снапшот + 1 файл
         var fresh = workouts.Single(w => w.Date == new DateTime(2026, 12, 2));
@@ -180,7 +204,7 @@ public class GitHubClientSnapshotTests
             return SnapshotResponse(snapshot);
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         Assert.Equal(2, handler.Requests.Count); // удалённый файл ни к чему не ведёт
         Assert.Single(workouts);
@@ -214,7 +238,7 @@ public class GitHubClientSnapshotTests
                 : FileContent(w2);
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         Assert.Single(workouts);
         Assert.Equal(w2.Date, workouts[0].Date);
@@ -266,7 +290,7 @@ public class GitHubClientSnapshotTests
             return FileContent(Sample(1));
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         Assert.Single(workouts);
         Assert.Null(client.ListWarning);
@@ -296,7 +320,7 @@ public class GitHubClientSnapshotTests
             return uri.EndsWith("2026-12-01-a.json") ? FileContent(w1) : FileContent(w2);
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         Assert.Equal(4, handler.Requests.Count); // листинг + снапшот(404) + 2 файла — прежнее поведение
         Assert.Equal(2, workouts.Count);
@@ -325,7 +349,7 @@ public class GitHubClientSnapshotTests
             return FileContent(w1);
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         Assert.Equal(3, handler.Requests.Count); // листинг + снапшот + файл
         Assert.Single(workouts);
@@ -374,7 +398,7 @@ public class GitHubClientSnapshotTests
             return FileContent(Sample(13));
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         Assert.Single(workouts);
     }
@@ -420,13 +444,13 @@ public class GitHubClientSnapshotTests
 
         var first = await client.ListWorkoutsAsync(); // sha совпал — всё из снапшота
         Assert.Equal(2, handler.Requests.Count);
-        Assert.Single(first.Single().Exercises[0].Sets);
+        Assert.Single(first.Single().Workout.Exercises[0].Sets);
 
         await client.SaveWorkoutAsync(updated); // файл изменён, кэш invalidated
 
         var second = await client.ListWorkoutsAsync();
         var stored = second.Single();
-        Assert.Equal(2, stored.Exercises[0].Sets.Count); // свежие данные, не устаревший снапшот
+        Assert.Equal(2, stored.Workout.Exercises[0].Sets.Count); // свежие данные, не устаревший снапшот
         Assert.True(edited);
     }
 
@@ -455,7 +479,7 @@ public class GitHubClientSnapshotTests
             return FileContent(Sample(10));
         });
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
         Assert.NotNull(client.LastRebuildTask); // 21 файл ≥ порога — пересборка поставлена
         await client.LastRebuildTask!;
 
@@ -632,7 +656,7 @@ public class GitHubClientSnapshotTests
             return FileContent(Sample(10));
         });
 
-        var workouts = await client.ListWorkoutsAsync(); // пересборка поставлена и упала
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList(); // пересборка поставлена и упала
         await client.LastRebuildTask!;
         Assert.Equal(21, workouts.Count); // ошибка снапшота не влияет на чтение
         Assert.Equal(1, snapshotPuts);

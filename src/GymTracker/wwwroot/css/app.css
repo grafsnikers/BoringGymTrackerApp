@@ -830,6 +830,124 @@ a.workout-card {
     font-size: .85rem;
 }
 
+/* ---- Режим правки тренировки (/history, тикет 03 карты .scratch/workout-editing):
+   раскладка варианта A на 360 px — строка подхода [вес «кг» | повторы | ✕] в одну
+   строку, действия под карточкой даты. Тап-зоны 44 px (планка проекта), палитра —
+   существующие переменные; danger-кнопок в CSS нет, danger — цвет глифа ✕ и обводок
+   невалидных полей. Mount-анимации у строк правки НЕТ (удаление не переигрывает
+   анимацию на всех строках сразу — решение тикета 03). ---- */
+
+.em-row {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .3rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.em-row:last-of-type {
+    border-bottom: none;
+}
+
+.em-row .form-control {
+    min-height: 44px;
+    min-width: 0;
+}
+
+/* вес шире повторов: «100,5» + суффикс «кг» против «999» (тикет 03) */
+.em-weight {
+    flex: 1.3;
+}
+
+.em-reps {
+    flex: 1;
+}
+
+/* ✕ удаления: 44×44, surface-фон и danger-цвет глифа */
+.em-del {
+    flex: 0 0 44px;
+    width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--danger);
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0;
+}
+
+.em-del:active {
+    background-color: var(--border);
+}
+
+/* заголовок упражнения в режиме правки: поле имени + ✕; подсказки — ниже, отдельным
+   списком .suggest-list, тапы не спорят (тикет 03) */
+.em-head {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .4rem;
+}
+
+.em-head .form-control {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+}
+
+.em-head.is-invalid .form-control,
+.input-wrap.is-invalid .form-control {
+    border-color: var(--danger);
+}
+
+.em-actions {
+    display: flex;
+    gap: .5rem;
+    margin-bottom: .75rem;
+}
+
+.em-actions .btn {
+    min-height: 44px;
+}
+
+.em-cancel {
+    background-color: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: .4rem 1rem;
+}
+
+.em-save {
+    flex: 1;
+}
+
+/* шапка открытой тренировки: дата + «Изменить» в одну строку */
+.workout-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.btn-edit {
+    background-color: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: .4rem 1rem;
+    min-height: 44px;
+    font-size: .95rem;
+}
+
+.btn-edit:active {
+    background-color: var(--border);
+}
+
 /* ---- Моушен: prefers-reduced-motion ----
    Гасим всю анимацию и транзиции. Приём «звёздочка + 0.01ms !important» — рабочая
    community-конвенция (принята тикетом 02). Ограничение: scrollIntoView({behavior:'smooth'})

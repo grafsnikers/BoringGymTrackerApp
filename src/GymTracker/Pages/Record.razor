@@ -201,6 +201,9 @@ else
     // (тикет 07). Пуст, пока загрузка не удалась или не завершилась.
     private IReadOnlyList<Workout> _history = [];
 
+    /// <summary>Путь файла сегодняшней тренировки из списка (null — ещё не записана): автосейв пишет в него, а не пересобирает slug.</summary>
+    private string? _todayPath;
+
     private sealed class SetInputs
     {
         public string Weight { get; set; } = string.Empty;
@@ -234,7 +237,9 @@ else
 
     protected override void OnInitialized()
     {
-        _autosaver = new WorkoutAutosaver(Github.SaveWorkoutAsync);
+        // путь сегодняшней тренировки (тикет 02 карты workout-editing): автосейв
+        // пишет в тот же файл, из которого читали; null — первая запись дня
+        _autosaver = new WorkoutAutosaver(w => Github.SaveWorkoutAsync(w, _todayPath));
         _autosaver.StateChanged += StateHasChanged;
     }
 
@@ -246,19 +251,21 @@ else
         // при ошибке загрузки подсказок просто не будет, запись не сломается.
         try
         {
-            var workouts = await Github.ListWorkoutsAsync();
+            var stored = await Github.ListWorkoutsAsync();
+            var workouts = stored.Select(s => s.Workout).ToList();
             _history = workouts;
             // битые файлы в data/ пропущены клиентом — показываем приглушённое предупреждение
             _loadWarning ??= Github.ListWarning;
             // Тот же список — кандидаты подсказок названия упражнения (тикет 09)
             _candidates = ExerciseHistory.ListExercises(workouts);
-            var today = workouts.FirstOrDefault(w => w.Date.Date == DateTime.Today);
+            var today = stored.FirstOrDefault(w => w.Workout.Date.Date == DateTime.Today);
+            _todayPath = today?.Path;
             if (today is not null)
             {
-                _workout.Date = today.Date;
+                _workout.Date = today.Workout.Date;
                 _workout.Exercises.Clear();
                 _inputs.Clear();
-                foreach (var exercise in today.Exercises)
+                foreach (var exercise in today.Workout.Exercises)
                 {
                     // Клон упражнения — тот же код, что в Workout.Clone (автосейвер),
                     // только на уровень ниже: мутации экрана не должны менять объект,

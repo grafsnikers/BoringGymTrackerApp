@@ -3,6 +3,7 @@
 @using System.Globalization
 @inject GitHubClient Github
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>История</PageTitle>
 
@@ -12,7 +13,9 @@
    A — «одна строка»: поля+✕ в одну строку, действия («Отмена»/«Сохранить») и статус сверху.
    B — «нижняя панель»: строки как в A, но «Сохранить»/«Отмена» + статус — фиксированная
        панель над таб-баром.
-   C — «запасные строки»: поля в два этажа (вес/повторы), ✕ справа по центру строки. *@
+   C — «запасные строки»: поля в два этажа (вес/повторы), ✕ справа по центру строки.
+   Общие классы .em-* живут в app.css (их же берёт production-режим правки); здесь — только
+   классы, которых в production нет. *@
 @if (Proto is not null)
 {
     <h1 class="page-title">История <span class="text-muted" style="font-size: .75rem;">(прототип)</span></h1>
@@ -23,47 +26,6 @@
         <a href="@($"history?proto={Cycle(1)}&state={ProtoState}")" aria-label="Следующий вариант">›</a>
     </div>
     <style>
-        .em-row {
-            display: flex;
-            align-items: center;
-            gap: .5rem;
-            padding: .3rem 0;
-            border-bottom: 1px solid var(--border);
-        }
-        .em-row:last-of-type { border-bottom: none; }
-        .em-row .form-control { min-height: 44px; min-width: 0; }
-        .em-weight { flex: 1.3; }
-        .em-reps { flex: 1; }
-        /* ✕ удаления: 44×44, danger-цвет glyphs — danger-кнопок в app.css нет (tiket 03) */
-        .em-del {
-            flex: 0 0 44px;
-            width: 44px;
-            min-height: 44px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            background-color: var(--surface-2);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            color: var(--danger);
-            font-size: 1rem;
-            line-height: 1;
-            padding: 0;
-        }
-        .em-del:active { background-color: var(--border); }
-        .em-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .4rem; }
-        .em-head .form-control { flex: 1; min-width: 0; min-height: 44px; }
-        .em-head.is-invalid .form-control { border-color: var(--danger); }
-        .em-actions { display: flex; gap: .5rem; margin-bottom: .75rem; }
-        .em-actions .btn { min-height: 44px; }
-        .em-cancel {
-            background-color: var(--surface-2);
-            border: 1px solid var(--border);
-            color: var(--text);
-            border-radius: 8px;
-            padding: .4rem 1rem;
-        }
-        .em-save { flex: 1; }
         .em-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .35rem; }
         /* B: панель действий над таб-баром */
         .em-bar {
@@ -132,7 +94,7 @@ else if (_selected is null)
     {
         @foreach (var item in _workouts.Select((w, i) => (Workout: w, Index: i)))
         {
-            var workout = item.Workout;
+            var workout = item.Workout.Workout;
             var exerciseCount = workout.Exercises.Count;
             var setCount = workout.Exercises.Sum(e => e.Sets.Count);
             // Stagger появления списка (тикет 04): задержка растёт до 6-й карточки
@@ -159,38 +121,147 @@ else
     // переход «список → тренировка» объясняет, где ты теперь. Mount-only: ветка
     // вставляется диффом при смене _selected.
     <div class="detail-enter">
-        <button class="btn-back" @onclick="BackToList">← К списку</button>
+        @{
+            // в режиме правки карточки рисуются из черновика, вне режима — из
+            // открытой тренировки; остальные ветки страницы не зависят
+            var source = _editing && _draft is not null ? _draft.Workout : _selected.Workout;
+        }
+        <button class="btn-back" @onclick="BackToListAsync">← К списку</button>
 
-        <div class="card-dark">
-            <div class="workout-card-date">📅 @DayText(_selected.Date)</div>
+        <div class="card-dark workout-card-head">
+            <div class="workout-card-date">📅 @DayText(source.Date)</div>
+            @* «Изменить» — вход в режим правки (тикет 01, Q3): при нуле упражнений
+               править нечего, кнопки нет *@
+            @if (!_editing && _selected.Workout.Exercises.Count > 0)
+            {
+                <button type="button" class="btn-edit" @onclick="StartEdit">Изменить</button>
+            }
         </div>
 
-        @if (_selected.Exercises.Count == 0)
+        @if (_editing)
+        {
+            @* Действия режима правки (вариант A тикета 03): «Отмена» + «Сохранить»
+               под карточкой даты; «Сохранить» блокируется валидацией и пустым черновиком *@
+            <div class="em-actions">
+                <button type="button" class="em-cancel btn" @onclick="CancelAsync">Отмена</button>
+                <button type="button" class="btn btn-primary em-save" disabled="@(!CanSave)"
+                        @onclick="SaveAsync">Сохранить</button>
+            </div>
+        }
+
+        @* Регион статуса в DOM всегда (паттерн /record): в Idle пуст и без отступа *@
+        <div class="save-status @EditStatusClass @(_saveState != SaveState.Idle ? "visible" : "")"
+             role="status" aria-live="polite">
+            @switch (_saveState)
+            {
+                case SaveState.Saving:
+                    <text>💾 Сохраняется…</text>
+                    break;
+                case SaveState.Saved:
+                    <text>✅ Сохранено</text>
+                    break;
+                case SaveState.Error:
+                    <text>⛔ Не сохранено: @_saveError</text>
+                    <button type="button" class="btn-retry" @onclick="RetryAsync">Повторить</button>
+                    break;
+            }
+        </div>
+
+        @if (source.Exercises.Count == 0)
         {
             <div class="card-dark text-muted">В этой тренировке не было упражнений.</div>
         }
 
-        @foreach (var exercise in _selected.Exercises)
+        @foreach (var (exercise, ei) in source.Exercises.Select((e, i) => (e, i)))
         {
             <div class="card-dark">
-                @* Тап по названию — на страницу упражнения во вкладке «Упражнения»
-                   (хронология + график). Ссылка, а не @onclick: адрес Exercises.razor
-                   читает из ?name= и открывается на этой карточке *@
-                <a class="exercise-name exercise-link" href="@ExerciseLink.ToUrl(exercise.Name)">
-                    <span>💪 @exercise.Name</span>
-                    <span class="exercise-link-chev" aria-hidden="true">›</span>
-                </a>
+                @if (_editing)
+                {
+                    @* Режим правки: ссылка на /exercises заменена полем имени, шеврон
+                       скрыт (тикет 01, Q8); ✕ — удаление упражнения с confirm *@
+                    <div class="em-head @(FieldError(ei) is not null ? "is-invalid" : "")">
+                        <input class="form-control" value="@NameText(ei)"
+                               @oninput="@((ChangeEventArgs e) => OnNameInput(ei, e.Value?.ToString()))"
+                               aria-label="@($"Название упражнения {ei + 1}")" />
+                        <button type="button" class="em-del"
+                                aria-label="@($"Удалить упражнение «{exercise.Name}»")"
+                                @onclick="@(() => DeleteExerciseAsync(ei))">✕</button>
+                    </div>
 
-                @if (exercise.Sets.Count == 0)
+                    @* Подсказки названия — те же кандидаты, что на /record (тикет 04):
+                       история + каталог, без запроса к GitHub *@
+                    @if (SuggestionsFor(ei).Count > 0)
+                    {
+                        <div class="suggest-list" aria-label="Похожие упражнения">
+                            @foreach (var suggestion in SuggestionsFor(ei))
+                            {
+                                <button type="button" class="suggest-item"
+                                        @onclick="@(() => PickSuggestion(ei, suggestion))">
+                                    <span>@suggestion.Display</span>
+                                    @if (!string.IsNullOrEmpty(suggestion.MuscleLabel))
+                                    {
+                                        <span class="suggest-item-muscle">@suggestion.MuscleLabel</span>
+                                    }
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    @if (FieldError(ei) is { } nameError)
+                    {
+                        <div class="input-error" role="alert">@nameError</div>
+                    }
+                }
+                else
+                {
+                    @* Тап по названию — на страницу упражнения во вкладке «Упражнения»
+                       (хронология + график). Ссылка, а не @onclick: адрес Exercises.razor
+                       читает из ?name= и открывается на этой карточке *@
+                    <a class="exercise-name exercise-link" href="@ExerciseLink.ToUrl(exercise.Name)">
+                        <span>💪 @exercise.Name</span>
+                        <span class="exercise-link-chev" aria-hidden="true">›</span>
+                    </a>
+                }
+
+                @if (exercise.Sets.Count == 0 && !_editing)
                 {
                     <div class="text-muted" style="font-size: .85rem;">Подходов не записано.</div>
                 }
-                @foreach (var set in exercise.Sets)
+                @foreach (var (set, si) in exercise.Sets.Select((s, i) => (s, i)))
                 {
-                    <div class="set-row">
-                        @* Число повторений печатает только Pluralize («10 повторов») *@
-                        <span>@SetPrefill.WeightText(set.Weight) кг × @RussianPluralization.Pluralize(set.Reps, "повтор", "повтора", "повторов")</span>
-                    </div>
+                    @if (_editing)
+                    {
+                        @* Строка подхода в режиме правки (тикет 03, вариант A): вес с
+                           суффиксом «кг», повторы, ✕ удаления — в одну строку, без степперов *@
+                        var wErr = SetFieldError(ei, si, "w");
+                        var rErr = SetFieldError(ei, si, "r");
+                        <div class="em-row">
+                            <div class="input-wrap em-weight @(wErr is not null ? "is-invalid" : "")">
+                                <input type="text" inputmode="decimal" class="form-control" value="@SetText(ei, si).Weight"
+                                       @oninput="@((ChangeEventArgs e) => OnWeightInput(ei, si, e.Value?.ToString()))"
+                                       aria-label="@($"Вес подхода {si + 1} «{exercise.Name}», кг")" />
+                                <span class="input-suffix" aria-hidden="true">кг</span>
+                            </div>
+                            <input type="text" inputmode="numeric" class="form-control em-reps @(rErr is not null ? "is-invalid" : "")"
+                                   value="@SetText(ei, si).Reps"
+                                   @oninput="@((ChangeEventArgs e) => OnRepsInput(ei, si, e.Value?.ToString()))"
+                                   aria-label="@($"Повторы подхода {si + 1} «{exercise.Name}»")" />
+                            <button type="button" class="em-del"
+                                    aria-label="@($"Удалить подход {si + 1} «{exercise.Name}»")"
+                                    @onclick="@(() => DeleteSetAsync(ei, si))">✕</button>
+                        </div>
+                        @if (wErr is not null || rErr is not null)
+                        {
+                            <div class="input-error" role="alert">@(wErr ?? rErr)</div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="set-row">
+                            @* Число повторений печатает только Pluralize («10 повторов») *@
+                            <span>@SetPrefill.WeightText(set.Weight) кг × @RussianPluralization.Pluralize(set.Reps, "повтор", "повтора", "повторов")</span>
+                        </div>
+                    }
                 }
             </div>
         }
@@ -359,12 +430,272 @@ else
     [SupplyParameterFromQuery(Name = "date")]
     public string? RequestedDate { get; set; }
 
-    private IReadOnlyList<Workout> _workouts = [];
-    private Workout? _selected;
+    private IReadOnlyList<StoredWorkout> _workouts = [];
+    private StoredWorkout? _selected;
     private bool _loading = true;
     private string? _error;
     private string? _warning;
     private bool _notConfigured;
+
+    // ---- Режим правки (карта .scratch/workout-editing, тикеты 01–04) ----
+
+    private bool _editing;
+    private WorkoutDraft? _draft;
+    private SaveState _saveState = SaveState.Idle;
+    private string? _saveError;
+
+    /// <summary>Строки полей имени упражнений: ключ — индекс упражнения в черновике.</summary>
+    private readonly Dictionary<int, string> _nameInputs = new();
+
+    /// <summary>Строки полей подхода: ключ — (индекс упражнения, индекс сета).</summary>
+    private readonly Dictionary<(int Exercise, int Set), (string Weight, string Reps)> _setInputs = new();
+
+    /// <summary>Ошибки разбора строк («e0», «e0s1w»): поле не число — в черновик не идёт.</summary>
+    private readonly Dictionary<string, string> _parseErrors = new();
+
+    /// <summary>Текст, после тапа по подсказке для которого список скрыт (паттерн /record).</summary>
+    private string? _suggestionsHiddenFor;
+
+    /// <summary>Кандидаты подсказок: история + каталог (без запроса к GitHub).</summary>
+    private IReadOnlyList<ExerciseSummary> _candidates = [];
+
+    /// <summary>
+    /// «Сохранить» активен: черновик изменился и валиден (тикет 01, Q11/Q14) —
+    /// PUT без изменений не создаёт, невалидные поля блокируют запись.
+    /// </summary>
+    private bool CanSave =>
+        _draft is { HasChanges: true } && _draft.Errors.Count == 0 && _parseErrors.Count == 0;
+
+    private string EditStatusClass => _saveState switch
+    {
+        SaveState.Saving or SaveState.Pending => "saving",
+        SaveState.Saved => "saved",
+        SaveState.Error => "error",
+        _ => string.Empty,
+    };
+
+    private void StartEdit()
+    {
+        _draft = new WorkoutDraft(_selected!.Workout);
+        _editing = true;
+        _saveState = SaveState.Idle;
+        _saveError = null;
+        BuildInputs();
+    }
+
+    /// <summary>Строки полей из черновика: формат как у предзаполнения (/record).</summary>
+    private void BuildInputs()
+    {
+        _nameInputs.Clear();
+        _setInputs.Clear();
+        _parseErrors.Clear();
+        _suggestionsHiddenFor = null;
+        if (_draft is null)
+        {
+            return;
+        }
+
+        for (var ei = 0; ei < _draft.Workout.Exercises.Count; ei++)
+        {
+            _nameInputs[ei] = _draft.Workout.Exercises[ei].Name;
+            for (var si = 0; si < _draft.Workout.Exercises[ei].Sets.Count; si++)
+            {
+                var set = _draft.Workout.Exercises[ei].Sets[si];
+                _setInputs[(ei, si)] = (SetPrefill.WeightText(set.Weight), SetPrefill.RepsText(set.Reps));
+            }
+        }
+    }
+
+    private string NameText(int ei) => _nameInputs.TryGetValue(ei, out var text)
+        ? text
+        : _draft?.Workout.Exercises[ei].Name ?? string.Empty;
+
+    private (string Weight, string Reps) SetText(int ei, int si) =>
+        _setInputs.TryGetValue((ei, si), out var texts) ? texts : (string.Empty, string.Empty);
+
+    private void OnNameInput(int ei, string? text)
+    {
+        _nameInputs[ei] = text ?? string.Empty;
+        _draft?.Rename(ei, _nameInputs[ei]);
+    }
+
+    private void OnWeightInput(int ei, int si, string? text)
+    {
+        _setInputs[(ei, si)] = (text ?? string.Empty, SetText(ei, si).Reps);
+        if (SetStepper.TryParseWeight(text, out var weight))
+        {
+            _parseErrors.Remove($"{ei}s{si}w");
+            _draft?.SetSet(ei, si, weight, _draft.Workout.Exercises[ei].Sets[si].Reps);
+        }
+        else
+        {
+            _parseErrors[$"{ei}s{si}w"] = "Введите вес: число ≥ 0 (допускается запятая или точка как разделитель).";
+        }
+    }
+
+    private void OnRepsInput(int ei, int si, string? text)
+    {
+        _setInputs[(ei, si)] = (SetText(ei, si).Weight, text ?? string.Empty);
+        if (SetStepper.TryParseReps(text, out var reps) && reps >= SetStepper.RepsMin)
+        {
+            _parseErrors.Remove($"{ei}s{si}r");
+            _draft?.SetSet(ei, si, _draft.Workout.Exercises[ei].Sets[si].Weight, reps);
+        }
+        else
+        {
+            _parseErrors[$"{ei}s{si}r"] = "Введите число повторений ≥ 1.";
+        }
+    }
+
+    /// <summary>Ошибка поля имени: разбор не нужен — имя проверяет черновик
+    /// (пустое, дубль против нового имени).</summary>
+    private string? FieldError(int ei) =>
+        _draft?.Errors.FirstOrDefault(e => e.ExerciseIndex == ei && e.SetIndex is null)?.Message;
+
+    /// <summary>Ошибка поля сета: сначала разбор строки, затем границы черновика.</summary>
+    private string? SetFieldError(int ei, int si, string which) =>
+        _parseErrors.TryGetValue($"{ei}s{si}{which}", out var parseError)
+            ? parseError
+            : _draft?.Errors.FirstOrDefault(e => e.ExerciseIndex == ei && e.SetIndex == si)?.Message;
+
+    private IReadOnlyList<ExerciseSuggestion> SuggestionsFor(int ei) =>
+        _editing && NameText(ei) != _suggestionsHiddenFor
+            ? ExerciseNameSuggest.Suggest(_candidates, NameText(ei))
+            : [];
+
+    private async Task PickSuggestion(int ei, ExerciseSuggestion suggestion)
+    {
+        OnNameInput(ei, suggestion.Display);
+        _suggestionsHiddenFor = suggestion.Display;
+        await BlurActiveAsync();
+    }
+
+    private async Task DeleteSetAsync(int ei, int si)
+    {
+        var set = _draft!.Workout.Exercises[ei].Sets[si];
+        var text = $"Удалить подход «{_draft.Workout.Exercises[ei].Name}» №{si + 1}, " +
+                   $"{SetPrefill.WeightText(set.Weight)} кг × {set.Reps} " +
+                   $"{RussianPluralization.Pluralize(set.Reps, "повтор", "повтора", "повторов")}";
+        if (!await ConfirmAsync(text))
+        {
+            return;
+        }
+
+        _draft.RemoveSet(ei, si);
+        BuildInputs();
+    }
+
+    private async Task DeleteExerciseAsync(int ei)
+    {
+        var name = _draft!.Workout.Exercises[ei].Name;
+        if (!await ConfirmAsync($"Удалить упражнение «{name}» и все его подходы?"))
+        {
+            return;
+        }
+
+        _draft.RemoveExercise(ei);
+        BuildInputs();
+    }
+
+    private async Task CancelAsync()
+    {
+        if (!await ConfirmDiscardAsync())
+        {
+            return;
+        }
+
+        ResetEdit();
+        _saveState = SaveState.Idle;
+    }
+
+    private async Task BackToListAsync()
+    {
+        if (!await ConfirmDiscardAsync())
+        {
+            return;
+        }
+
+        BackToList();
+    }
+
+    /// <summary>confirm при уходе с несохранёнными правками (тикет 01, Q7).</summary>
+    private async Task<bool> ConfirmDiscardAsync()
+    {
+        if (!_editing || (_draft?.HasChanges == false && _parseErrors.Count == 0))
+        {
+            return true;
+        }
+
+        return await ConfirmAsync("Выйти без сохранения?");
+    }
+
+    /// <summary>
+    /// Нативный window.confirm через JS-хелпер (тикет 01: диалогов в приложении нет).
+    /// Без JS подтверждение показать нельзя: лучше не удалять, чем удалить молча.
+    /// </summary>
+    private async Task<bool> ConfirmAsync(string text)
+    {
+        try
+        {
+            return await JS.InvokeAsync<bool>("gymtracker.confirm", text);
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
+    private async Task BlurActiveAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("gymtracker.blurActive");
+        }
+        catch (JSException)
+        {
+            // косметика: если JS недоступен, поле просто останется в фокусе
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave)
+        {
+            return;
+        }
+
+        _saveState = SaveState.Saving;
+        _saveError = null;
+        try
+        {
+            // путь файла открытой тренировки (тикет 02): PUT в тот же файл,
+            // из которого читали, — slug из имени первого упражнения не пересобирается
+            await Github.SaveWorkoutAsync(_draft!.Workout, _selected!.Path);
+            _editing = false;
+            ResetEdit();
+            _saveState = SaveState.Saved;
+            await LoadAsync(); // успех — перечитать историю (кэш уже инвалидирован)
+        }
+        catch (Exception ex) when (ex is GithubApiException or GithubNetworkException
+            or GithubNotConfiguredException)
+        {
+            // ошибка — остаться в режиме правки, черновик не теряем
+            _saveError = ex.Message;
+            _saveState = SaveState.Error;
+        }
+    }
+
+    private Task RetryAsync() => SaveAsync();
+
+    private void ResetEdit()
+    {
+        _editing = false;
+        _draft = null;
+        _nameInputs.Clear();
+        _setInputs.Clear();
+        _parseErrors.Clear();
+        _suggestionsHiddenFor = null;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -389,9 +720,12 @@ else
     /// Известное ограничение (верификация 2026-12-16): адрес ключуется датой, и два
     /// файла на одну дату (возможны лишь при гонке двух устройств — slug из имени
     /// первого упражнения) дадут одинаковые href; открывается первая в списке.
+    /// Смена даты сбрасывает режим правки (тикет 04): черновик принадлежит старой тренировке.
     /// </summary>
     private void ApplyRequestedWorkout()
     {
+        ResetEdit();
+
         if (!DateTime.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var date))
         {
@@ -399,7 +733,7 @@ else
             return;
         }
 
-        _selected = _workouts.FirstOrDefault(w => w.Date.Date == date);
+        _selected = _workouts.FirstOrDefault(w => w.Workout.Date.Date == date);
     }
 
     /// <summary>
@@ -435,7 +769,8 @@ else
         try
         {
             _workouts = await Github.ListWorkoutsAsync(); // уже от новых к старым
-            _warning = Github.ListWarning; // только после успеха: рядом с красной карточкой ошибки предупреждения быть не должно
+            _warning = Github.ListWarning; // только после успеха: рядом с красной карточки ошибки предупреждения быть не должно
+            _candidates = ExerciseHistory.ListExercises(_workouts.Select(w => w.Workout).ToList());
             ApplyRequestedWorkout(); // ?date= можно разрешить по загруженной истории
         }
         catch (GithubNotConfiguredException ex)

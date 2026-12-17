@@ -52,9 +52,11 @@ Labels: wayfinder:map
 - [Вид карточки в режиме правки](issues/03-edit-mode-layout.md): prototype 2026-12-17 (три варианта на `/history?proto=`) — победитель A: строка подхода в одну строку (вес+повторы+✕ 44 px), действия «Отмена»/«Сохранить» под карточкой даты, статус — регион `.save-status` сверху, ошибки под полем; `@key` удаления строк не нужен (анимацию mount в правке гасим), aria-label полей с именем упражнения. Прототип — ветка `worktree-edit-mode-layout-prototype`.
 - [Куда пишется правка: путь файла](issues/02-edit-target-path.md): grilling 2026-12-17 (1 раунд, владелец принял всё) — `ListWorkoutsAsync` отдаёт `StoredWorkout(Workout, Path)`, `SaveWorkoutAsync` получает опциональный путь; `/record` пишет в путь сегодняшней тренировки из своего списка; сироты — известное ограничение без предупреждений; инвалидации кэша в `SaveWorkoutAsync` хватает.
 
+- [Реализация режима правки](issues/04-edit-impl.md): task 2026-12-17 — `WorkoutDraft` + тесты, `StoredWorkout`/путь в `SaveWorkoutAsync`, режим правки на `/history` (вариант A), доки в README; 329 тестов, headless-прогон с мок-API чист.
+
 ## Открытые тикеты
 
-- [Реализация режима правки + доки](issues/04-edit-impl.md) — task, фронтир (02 и 03 закрыты).
+(пусто — effort закрыт: тикеты 01–04 resolved)
 
 ## Not yet specified
 

@@ -124,7 +124,7 @@ public class GitHubClientTests
                 {"name":"f.json","path":"data/f.json","sha":"sha2","content":"{{Base64(workout12)}}"}
                 """));
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         // GET списка + GET снапшота (404) + 2 GET содержимого (README.txt не читается)
         Assert.Equal(4, handler.Requests.Count);
@@ -233,6 +233,25 @@ public class GitHubClientTests
         Assert.Equal("main", payload.RootElement.GetProperty("branch").GetString());
         Assert.Equal(Base64(workout), payload.RootElement.GetProperty("content").GetString());
         Assert.False(payload.RootElement.TryGetProperty("sha", out _)); // новый файл — sha нет
+    }
+
+    [Fact]
+    public async Task SaveWorkout_ExplicitPath_PutsToThatFileNotSlug()
+    {
+        var workout = SampleWorkout();
+        var (client, handler, _) = CreateClient(
+            _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""), // GET sha: файла нет
+            _ => FakeHttpHandler.Json(HttpStatusCode.Created, """{"content":{"sha":"new-sha"}}""")); // PUT
+
+        // тикет 02: правка пишет в файл, из которого читали, даже когда slug
+        // из имени первого упражнения уже не совпадает с путём
+        await client.SaveWorkoutAsync(workout, "data/2026-12-13-renamed.json");
+
+        var put = handler.Requests[1];
+        Assert.Equal(HttpMethod.Put, put.Method);
+        Assert.Equal(
+            "https://api.github.com/repos/sv/gym/contents/data/2026-12-13-renamed.json?ref=main",
+            put.RequestUri!.ToString());
     }
 
     [Fact]
@@ -354,7 +373,7 @@ public class GitHubClientTests
         var (client, handler, _) = CreateClient(
             _ => FakeHttpHandler.Json(HttpStatusCode.NotFound, """{"message":"Not Found"}"""));
 
-        var workouts = await client.ListWorkoutsAsync();
+        var workouts = (await client.ListWorkoutsAsync()).Select(w => w.Workout).ToList();
 
         Assert.Empty(workouts);
         Assert.Single(handler.Requests); // ошибка не бросается, повторных запросов нет

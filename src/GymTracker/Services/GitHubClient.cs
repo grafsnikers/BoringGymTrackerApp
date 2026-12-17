@@ -7,6 +7,15 @@ using GymTracker.Models;
 namespace GymTracker.Services;
 
 /// <summary>
+/// Сохранённая тренировка: модель + путь файла в репозитории
+/// (data/&lt;date&gt;-&lt;slug&gt;.json). Путь отдаёт <see cref="GitHubClient.ListWorkoutsAsync"/>,
+/// в <see cref="GitHubClient.SaveWorkoutAsync"/> передаёт тот же путь — правка
+/// из /history и /record пишут в файл, из которого читали (тикет 02 карты
+/// .scratch/workout-editing); JSON-формат файлов не меняется.
+/// </summary>
+public sealed record StoredWorkout(Workout Workout, string Path);
+
+/// <summary>
 /// Единый клиент GitHub API для GymTracker (Contents API поверх REST).
 /// Токен и настройки репозитория берутся из <see cref="GitHubSettingsStore"/> перед
 /// каждым запросом; весь HTTP — через внедренный HttpClient
@@ -45,7 +54,7 @@ public sealed class GitHubClient
     private readonly HttpClient _http;
     private readonly GitHubSettingsStore _tokens;
 
-    private IReadOnlyList<Workout>? _cache;
+    private IReadOnlyList<StoredWorkout>? _cache;
     private DateTimeOffset _cacheExpiresUtc;
 
     /// <summary>
@@ -188,7 +197,7 @@ public sealed class GitHubClient
     /// Снапшота нет (404/битый) — прежнее поведение: GET на каждый файл.
     /// Результат кэшируется в памяти на короткое время (CacheTtl).
     /// </summary>
-    public async Task<IReadOnlyList<Workout>> ListWorkoutsAsync()
+    public async Task<IReadOnlyList<StoredWorkout>> ListWorkoutsAsync()
     {
         if (_cache is not null && DateTimeOffset.UtcNow < _cacheExpiresUtc)
         {
@@ -214,7 +223,7 @@ public sealed class GitHubClient
         if (files.Count == 0)
         {
             // каталог data/ пуст или отсутствует: снапшот не читаем и не пересобираем
-            _cache = new List<Workout>();
+            _cache = new List<StoredWorkout>();
             _cacheExpiresUtc = DateTimeOffset.UtcNow.Add(CacheTtl);
             ListWarning = null;
             return _cache;
@@ -252,8 +261,10 @@ public sealed class GitHubClient
               $"в data/ — они исключены из результата."
             : null;
 
-        var workouts = collected.Select(e => e.Workout).ToList();
-        workouts.Sort((a, b) => b.Date.CompareTo(a.Date));
+        // путь файла — часть результата (тикет 02 карты workout-editing): правка
+        // пишет в тот файл, из которого читали; наружу путь отдаётся здесь
+        var workouts = collected.Select(e => new StoredWorkout(e.Workout, e.Path)).ToList();
+        workouts.Sort((a, b) => b.Workout.Date.CompareTo(a.Workout.Date));
 
         _cache = workouts;
         _cacheExpiresUtc = DateTimeOffset.UtcNow.Add(CacheTtl);
@@ -274,13 +285,15 @@ public sealed class GitHubClient
     /// (message "workout: &lt;date&gt;" + base64(JSON) + branch; sha при обновлении).
     /// При 409/устаревшем sha — один повтор: GET (новый sha) + PUT.
     /// </summary>
-    public async Task SaveWorkoutAsync(Workout workout)
+    public async Task SaveWorkoutAsync(Workout workout, string? path = null)
     {
         var config = await LoadConfigAsync();
-        var firstExerciseName = workout.Exercises.Count > 0
-            ? workout.Exercises[0].Name
-            : null;
-        var path = WorkoutFileName.BuildPath(workout.Date, firstExerciseName);
+        // путь без аргумента — первая запись файла: slug из имени первого
+        // упражнения (как и было); правка и /record передают путь файла, из
+        // которого читали (тикет 02 карты workout-editing)
+        path ??= WorkoutFileName.BuildPath(
+            workout.Date,
+            workout.Exercises.Count > 0 ? workout.Exercises[0].Name : null);
         var message = $"workout: {workout.Date:yyyy-MM-dd}";
 
         await PutFileWithRetryAsync(

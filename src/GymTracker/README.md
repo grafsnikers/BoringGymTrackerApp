@@ -26,6 +26,10 @@ Service Worker в приложении нет, `crypto.subtle` не исполь
 - `Pages/History.razor`, `Pages/Exercises.razor` — список тренировок и история по упражнению
   (чтение через снапшот `data/snapshots/latest.json`, тикет 10); выбор тренировки — в `?date=`,
   упражнения — в `?name=` (`Services/ExerciseLink.cs` — общий дом URI)
+- `Pages/History.razor` + `Services/WorkoutDraft.cs` — режим правки сохранённой тренировки
+  (числа сета, удаление сета/упражнения, переименование; карта `.scratch/workout-editing`):
+  черновик + валидация — чистый `WorkoutDraft`, запись — один PUT в тот файл, из которого
+  читали (`StoredWorkout.Path`); правка/удаление тоже создают API-коммиты
 - `Services/ExerciseChart.cs` + `Shared/ExerciseChartCard.razor` — график результатов упражнения
   (Метрики Вес/Повторы/Объём, Период, Кроссхейр; спека `.scratch/exercise-chart/spec.md`)
 - `Pages/Settings.razor` — fine-grained PAT (localStorage), выбор репозитория, owner из токена,

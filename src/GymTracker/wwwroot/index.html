@@ -96,6 +96,12 @@
                     el.blur();
                 }
             };
+            // Подтверждение удаления и выхода без сохранения (режим правки /history,
+            // тикет 01 карты workout-editing): нативный window.confirm — диалогов
+            // в приложении нет, правило одно на оба удаления.
+            window.gymtracker.confirm = function (text) {
+                return window.confirm(text);
+            };
             // Геометрия контейнера в CSS px — для карточки графика упражнения (/exercises,
             // ExerciseChartCard): clientX касания Кроссхейра переводится в координаты
             // viewBox при масштабировании SVG (width: 100%).

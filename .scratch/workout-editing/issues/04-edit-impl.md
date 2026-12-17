@@ -2,8 +2,8 @@
 
 Labels: wayfinder:task
 Type: task
-Status: open
-Blocked by: 02, 03
+Status: resolved
+Blocked by: —
 
 AFK: да (агент ведёт один; сеть и токен не нужны — проверка сборкой, unit-тестами
 и headless-прогоном)
@@ -55,3 +55,40 @@ AFK: да (агент ведёт один; сеть и токен не нужн�
       удаление сета и упражнения с подтверждением, дубль имени — ошибка,
       удаление последнего упражнения (пустая карточка), сохранение; `errors` пуст. Живой сценарий с реальным репо не проверяется
       (токена у агента нет) — это зафиксировано в Answer.
+## Answer
+
+Реализовано 2026-12-17 (ветка `worktree-edit-mode-layout-prototype`, коммиты ниже
+карты): режим правки на `/history` по решениям тикетов 01–03.
+
+- `Services/WorkoutDraft.cs` — чистый черновик (клон источника, `SetSet`,
+  `RemoveSet`, `Rename`, `RemoveExercise`, `HasChanges`, `Errors` — пустое имя,
+  дубль против нового имени без учёта регистра/пробелов, границы `SetStepper`).
+  13 unit-тестов в `WorkoutDraftTests.cs` (seam — публичный API класса).
+- `Services/GitHubClient.cs` — `StoredWorkout(Workout, Path)` из
+  `ListWorkoutsAsync`; `SaveWorkoutAsync(workout, path?)` пишет в переданный
+  путь; JSON-формат файлов не тронут. Тесты: `ListWorkouts_KeepsFilePathForSave`,
+  `SaveWorkout_ExplicitPath_PutsToThatFileNotSlug`.
+- `/record` и `/exercises` переведены на `StoredWorkout`; автосейв `/record`
+  пишет в путь сегодняшней тренировки из своего списка (тикет 02, Q2).
+- `Pages/History.razor` — режим правки: «Изменить» в шапке (нет при нуле
+  упражнений), вариант A тикета 03, `WorkoutDraft` как источник правки,
+  подсказки `ExerciseNameSuggest` (история + каталог, без запросов),
+  `window.confirm` через хелпер `gymtracker.confirm` (`wwwroot/index.html`),
+  статус-регион `.save-status` (Saving/Saved/Error + «Повторить»), ошибки под
+  полем (`role="alert"` + обводка `--danger`), «Сохранить» заблокирован без
+  изменений и при ошибках; «Отмена»/«← К списку» с `confirm` при изменениях;
+  смена `?date=` сбрасывает режим. CSS — секция «Режим правки» в `app.css`
+  (тап-зоны 44 px, только существующие переменные, без новых keyframes).
+- Доки: строка про API-коммиты правки/удаления — корневой `README.md` и
+  `src/GymTracker/README.md` (раздел «Что реализовано»); `GLOSSARY.md` не
+  менялся (термины внесены при чартинге).
+
+Проверка: `dotnet build src/GymTracker` — 0/0; `dotnet test` — 329 зелёных
+(база 314 + 15). Headless-прогон 360 px (`.scratch/workout-editing/verify-edit.mjs`,
+мок Contents API через `page.route`): правка чисел, удаление сета и упражнения
+с `confirm`, дубль имени — ошибка + блокировка «Сохранить», удаление последнего
+упражнения — пустая карточка и «Сохранить» активен, «Сохранить» — один PUT с
+верным телом и выходом из режима, «Отмена» сбрасывает черновик; console errors
+пусты. Скриншоты — `artifacts/edit-mode-{dark,empty-light,invalid-dark}.png`.
+Живой сценарий с реальным репо не проверялся (токена у агента нет) — зафиксировано
+в CLAUDE.md; мок воспроизводит листинг, снапшот и GET/PUT файла.
