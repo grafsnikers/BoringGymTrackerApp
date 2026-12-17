@@ -7,6 +7,22 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
+// Ошибка-мониторинг Sentry: незапланированные .NET-исключения (в т.ч. из рендера
+// Blazor) уходят в Sentry автоматически; GitHub-ошибки репортятся явно через
+// ErrorReporter. Пустой DSN (SentryConfig.Dsn) = Sentry выключен, приложение
+// работает как раньше — отправку включает владелец, вставив DSN в SentryConfig.
+builder.UseSentry(options =>
+{
+    options.Dsn = SentryConfig.Dsn;
+    options.Release = SentryConfig.Release;
+    options.Environment = builder.HostEnvironment.Environment;
+    // Персональные данные (IP, пользователь) по умолчанию не отправляем.
+    options.SendDefaultPii = false;
+    // Автоматический перехват исходящих HTTP-запросов отключаем: каждый 404/401
+    // от GitHub API — не ошибка приложения и не должен шуметь в Sentry.
+    options.DisableSentryHttpMessageHandler = true;
+});
+
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 
 // Хранилище токена/настроек репо (localStorage), зеркало списка тренировок
