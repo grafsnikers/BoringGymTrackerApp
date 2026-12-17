@@ -6,9 +6,103 @@
 
 <PageTitle>История</PageTitle>
 
-<h1 class="page-title">История</h1>
-
-@if (_warning is not null)
+@* ==== ПРОТОТИП (tiket .scratch/workout-editing/issues/03, throwaway — не production) ====
+   План: три варианта раскладки карточки в режиме правки на 360 px, переключение ?proto=A|B|C,
+   состояния ?state=error|invalid|empty. Демо-данные, без запросов к GitHub.
+   A — «одна строка»: поля+✕ в одну строку, действия («Отмена»/«Сохранить») и статус сверху.
+   B — «нижняя панель»: строки как в A, но «Сохранить»/«Отмена» + статус — фиксированная
+       панель над таб-баром.
+   C — «запасные строки»: поля в два этажа (вес/повторы), ✕ справа по центру строки. *@
+@if (Proto is not null)
+{
+    <h1 class="page-title">История <span class="text-muted" style="font-size: .75rem;">(прототип)</span></h1>
+    @RenderPrototype()
+    <div class="em-switch" style="@(Proto == "B" ? "bottom: calc(var(--tabbar-h) + 76px);" : "")">
+        <a href="@($"history?proto={Cycle(-1)}&state={ProtoState}")" aria-label="Предыдущий вариант">‹</a>
+        @SwitcherLink("A")@SwitcherLink("B")@SwitcherLink("C")
+        <a href="@($"history?proto={Cycle(1)}&state={ProtoState}")" aria-label="Следующий вариант">›</a>
+    </div>
+    <style>
+        .em-row {
+            display: flex;
+            align-items: center;
+            gap: .5rem;
+            padding: .3rem 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .em-row:last-of-type { border-bottom: none; }
+        .em-row .form-control { min-height: 44px; min-width: 0; }
+        .em-weight { flex: 1.3; }
+        .em-reps { flex: 1; }
+        /* ✕ удаления: 44×44, danger-цвет glyphs — danger-кнопок в app.css нет (tiket 03) */
+        .em-del {
+            flex: 0 0 44px;
+            width: 44px;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--danger);
+            font-size: 1rem;
+            line-height: 1;
+            padding: 0;
+        }
+        .em-del:active { background-color: var(--border); }
+        .em-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .4rem; }
+        .em-head .form-control { flex: 1; min-width: 0; min-height: 44px; }
+        .em-head.is-invalid .form-control { border-color: var(--danger); }
+        .em-actions { display: flex; gap: .5rem; margin-bottom: .75rem; }
+        .em-actions .btn { min-height: 44px; }
+        .em-cancel {
+            background-color: var(--surface-2);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 8px;
+            padding: .4rem 1rem;
+        }
+        .em-save { flex: 1; }
+        .em-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .35rem; }
+        /* B: панель действий над таб-баром */
+        .em-bar {
+            position: fixed;
+            left: 0; right: 0;
+            bottom: var(--tabbar-h);
+            background-color: var(--surface);
+            border-top: 1px solid var(--border);
+            padding: .5rem 1rem;
+            display: flex;
+            align-items: center;
+            gap: .5rem;
+            z-index: 90;
+        }
+        .em-bar .save-status { flex: 1; min-width: 0; margin: 0; }
+        .em-spacer { height: 120px; }
+        /* переключатель прототипа: вне оценки, контрастная пилюля */
+        .em-switch {
+            position: fixed;
+            left: 50%;
+            transform: translateX(-50%);
+            bottom: calc(var(--tabbar-h) + 10px);
+            z-index: 200;
+            display: flex;
+            gap: .4rem;
+            align-items: center;
+            background: #000;
+            color: #fff;
+            border-radius: 999px;
+            padding: .3rem .6rem;
+            font-size: .8rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,.5);
+        }
+        .em-switch a { color: #9cf; text-decoration: none; padding: 0 .3rem; }
+        .em-switch a.cur { color: #fff; font-weight: 700; }
+        html[data-theme="light"] .em-switch { background: #1c232b; }
+    </style>
+}
+else if (_warning is not null)
 {
     @* битые файлы в data/ пропущены при чтении — список показан без них *@
     <LoadFailureCard Message="@_warning" Muted="true" />
@@ -24,6 +118,10 @@ else if (_error is not null)
 }
 else if (_selected is null)
 {
+    @* ПРОТОТИП: при ?proto= список не рисуем (иначе пустая карточка списка
+       появляется под демо-режимом правки) *@
+    @if (Proto is null)
+    {
     @if (_workouts.Count == 0)
     {
         <div class="card-dark text-muted fade-in" @key='"empty"'>
@@ -52,6 +150,7 @@ else if (_selected is null)
                 </div>
             </a>
         }
+    }
     }
 }
 else
@@ -99,6 +198,158 @@ else
 }
 
 @code {
+    // ==== ПРОТОТИП (tiket 03, throwaway): демо-режим правки по ?proto= ====
+
+    /// <summary>Вариант раскладки: A | B | C (null — обычная страница).</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "proto")]
+    public string? Proto { get; set; }
+
+    /// <summary>Состояние демо: error | invalid | empty (null — обычная правка).</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "state")]
+    public string? ProtoState { get; set; }
+
+    private sealed class DemoSet
+    {
+        public string Weight { get; set; } = string.Empty;
+        public string Reps { get; set; } = string.Empty;
+    }
+
+    private sealed class DemoExercise
+    {
+        public string Name { get; set; } = string.Empty;
+        public List<DemoSet> Sets { get; set; } = [];
+    }
+
+    private List<DemoExercise> _demo = [];
+
+    private static List<DemoExercise> DemoWorkout() =>
+    [
+        new() { Name = "Жим лёжа", Sets = [new() { Weight = "60", Reps = "8" }, new() { Weight = "60", Reps = "8" }, new() { Weight = "65,5", Reps = "5" }] },
+        new() { Name = "Приседания", Sets = [new() { Weight = "80", Reps = "5" }] },
+    ];
+
+    private bool IsEmpty => ProtoState == "empty";
+    private bool IsInvalid => ProtoState == "invalid";
+
+    private RenderFragment RenderPrototype() =>
+    @<div class="detail-enter">
+        <button type="button" class="btn-back">← К списку</button>
+
+        <div class="card-dark">
+            <div class="workout-card-date">📅 15.12.2026</div>
+        </div>
+
+        @if (Proto != "B")
+        {
+            @RenderActions()
+        }
+
+        @if (Proto != "B" && ProtoState == "error")
+        {
+            <div class="save-status error visible" role="status" aria-live="polite">
+                ⛔ Не сохранено: сеть недоступна
+                <button type="button" class="btn-retry">Повторить</button>
+            </div>
+        }
+
+        @if (IsEmpty)
+        {
+            <div class="card-dark text-muted">В этой тренировке не было упражнений.</div>
+        }
+        else
+        {
+            @foreach (var (exercise, ei) in _demo.Select((e, i) => (e, i)))
+            {
+                <div class="card-dark">
+                    <div class="em-head @(ei == 0 && IsInvalid ? "is-invalid" : "")">
+                        <input class="form-control" value="@exercise.Name" aria-label="@($"Название упражнения {ei + 1}")" />
+                        <button type="button" class="em-del" aria-label="@($"Удалить упражнение «{exercise.Name}»")"
+                                @onclick="@(() => _demo.RemoveAt(ei))">✕</button>
+                    </div>
+
+                    @* Подсказки показаны «как при вводе»: в прототипе статичны *@
+                    @if (ei == 0)
+                    {
+                        <div class="suggest-list" aria-label="Похожие упражнения">
+                            <button type="button" class="suggest-item"><span>Жим лёжа</span><span class="suggest-item-muscle">грудь, трицепс</span></button>
+                            <button type="button" class="suggest-item"><span>Жим лёжа узким хватом</span><span class="suggest-item-muscle">трицепс, грудь</span></button>
+                        </div>
+                    }
+
+                    @if (ei == 0 && IsInvalid)
+                    {
+                        <div class="input-error" role="alert">Упражнение с таким именем уже есть в тренировке.</div>
+                    }
+
+                    @foreach (var (set, si) in exercise.Sets.Select((s, i) => (s, i)))
+                    {
+                        @if (Proto == "C")
+                        {
+                            <div class="em-row">
+                                <div class="em-fields">
+                                    <div class="input-wrap em-weight">
+                                        <input type="text" inputmode="decimal" class="form-control" value="@set.Weight" aria-label="@($"Вес подхода {si + 1} «{exercise.Name}», кг")" />
+                                        <span class="input-suffix" aria-hidden="true">кг</span>
+                                    </div>
+                                    <input type="text" inputmode="numeric" class="form-control em-reps" value="@set.Reps" aria-label="@($"Повторы подхода {si + 1} «{exercise.Name}»")" />
+                                </div>
+                                <button type="button" class="em-del" aria-label="@($"Удалить подход {si + 1} «{exercise.Name}»")"
+                                        @onclick="@(() => _demo[ei].Sets.RemoveAt(si))">✕</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="em-row">
+                                <div class="input-wrap em-weight">
+                                    <input type="text" inputmode="decimal" class="form-control" value="@set.Weight" aria-label="@($"Вес подхода {si + 1} «{exercise.Name}», кг")" />
+                                    <span class="input-suffix" aria-hidden="true">кг</span>
+                                </div>
+                                <input type="text" inputmode="numeric" class="form-control em-reps" value="@set.Reps" aria-label="@($"Повторы подхода {si + 1} «{exercise.Name}»")" />
+                                <button type="button" class="em-del" aria-label="@($"Удалить подход {si + 1} «{exercise.Name}»")"
+                                        @onclick="@(() => _demo[ei].Sets.RemoveAt(si))">✕</button>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+        }
+
+        @if (Proto == "B")
+        {
+            <div class="em-spacer" aria-hidden="true"></div>
+            <div class="em-bar">
+                @if (ProtoState == "error")
+                {
+                    <div class="save-status error visible" role="status">⛔ Ошибка</div>
+                }
+                <button type="button" class="em-cancel btn">Отмена</button>
+                <button type="button" class="btn btn-primary em-save">Сохранить</button>
+            </div>
+        }
+    </div>;
+
+    private RenderFragment RenderActions() =>
+    @<div class="em-actions">
+        <button type="button" class="em-cancel btn">Отмена</button>
+        <button type="button" class="btn btn-primary em-save">Сохранить</button>
+    </div>;
+
+    private RenderFragment SwitcherLink(string v) =>
+    @<a class="@(Proto == v ? "cur" : "")" href="@($"history?proto={v}&state={ProtoState}")">@v</a>;
+
+    /// <summary>Цикл ‹/› переключателя: предыдущий/следующий вариант.</summary>
+    private string Cycle(int dir)
+    {
+        var variants = new[] { "A", "B", "C" };
+        var i = Array.IndexOf(variants, Proto);
+        if (i < 0) i = 0;
+        return variants[(i + dir + variants.Length) % variants.Length];
+    }
+
+    // ==== ПРОТОТИП конец ====
+
     /// <summary>
     /// Дата тренировки из query-параметра <c>?date=yyyy-MM-dd</c> (карточки списка —
     /// ссылки, по образцу <c>?name=</c> в Exercises): системный «Назад» возвращает
@@ -117,6 +368,14 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        // ПРОТОТИП (tiket 03): ?proto= — демо-данные, запросов к GitHub нет
+        if (Proto is not null)
+        {
+            _demo = DemoWorkout();
+            _loading = false;
+            return;
+        }
+
         // Список читается через GitHubClient: кэш в памяти (TTL 10 с) не даёт
         // долбить API на каждый тап между экранами и повторные заходы
         await LoadAsync();
